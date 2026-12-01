@@ -96,6 +96,9 @@ spec:
             port: http
           initialDelaySeconds: 20
           periodSeconds: 15
+          # Default timeout is 1s; the app can take longer than that to answer
+          # /api/app/about under load, which ejected the pod from its Service.
+          timeoutSeconds: 5
         livenessProbe:
           httpGet:
             path: /api/app/about
@@ -109,7 +112,10 @@ spec:
             memory: 352Mi
           limits:
             cpu: 1000m
-            memory: 1Gi
+            # Idles ~300Mi but spikes past 1Gi (scraping, images, daily tasks),
+            # which OOM-killed the pod every few days. 2Gi gives headroom; the
+            # request stays low because the node is near its memory-request cap.
+            memory: 2Gi
         volumeMounts:
         - name: data
           mountPath: /app/data
