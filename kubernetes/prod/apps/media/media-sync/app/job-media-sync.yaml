@@ -21,7 +21,7 @@ spec:
       initContainers:
         - name: deps
           image: python:3.15.1-alpine
-          command: [pip, install, --quiet, --no-cache-dir, --target, /deps, pyyaml==6.0.3]
+          command: [pip, install, --quiet, --no-cache-dir, --target, /deps, pyyaml==6.0.4]
           env:
             - {name: HOME, value: /tmp}
           resources:
