@@ -275,24 +275,19 @@ Semaphore, with the first VM's reboot on 2026-10-22).
     deferred — their keys go in Key Vault when chosen. Notes: `ROMM_AUTH_SECRET_KEY` is a
     64-char generated secret (if RomM needs strict hex, swap to a Key Vault `openssl rand -hex 32`;
     `externalsecret-auth.yaml` says so); image pinned `5.0.0` (verify it's current).
-- **Gameyfin, the game library manager** (2026-11-23, PRs #625/#627/#629/#630/#638 merged, #641
-  open): `.handwritten` app `kubernetes/prod/apps/gameyfin/`, `ghcr.io/gameyfin/gameyfin:2` (runs
-  2.7.1), LAN-only (Traefik private), CloudNativePG `gameyfin-db`, Authentik OIDC (blueprint, matched
-  by **email**), homepage tile, `/library` = `/volume1/media/games` read-write. Left:
-  - **#641 (superadmin role):** the OIDC `roles` claim REPLACES the account's roles each login, so
-    the Admins→`GAMEYFIN_ADMIN` mapping demoted the bootstrap superadmin and Gameyfin forced the
-    setup wizard. #641 adds a `Gameyfin Superadmins` group → `GAMEYFIN_SUPERADMIN`. After merge:
-    reconcile + restart the authentik worker so the blueprint reapplies, add the owner to `Gameyfin
-    Superadmins`, and promote the existing account (`update user_roles set roles='SUPERADMIN' where
-    user_id=1`) to clear the setup gate. Don't SSO-login until the group is set or it re-demotes.
-  - First-run in the UI: add a library at `/library`, enable a metadata plugin (Administration →
-    Plugins; until then the scheduled scan logs "At least one metadata plugin must be enabled"),
-    copy games into `/volume1/media/games`, and scan.
-  - Operational notes: OIDC settings (and the roles the claim grants) load at login/startup, so
-    **restart the deployment after changing OIDC settings** (`kubectl rollout restart
-    deploy/gameyfin -n gameyfin`); an OIDC login overwrites the account's username with the
-    `preferred_username` claim (here the owner's email) and replaces its roles from the claim; the
-    image is a floating `:2` tag (no pinned `x.y.z`), so Renovate can't track it.
+- **Gameyfin, the game library manager** (2026-11-23, PRs #625/#627/#629/#630/#638/#641 all
+  merged; working): `.handwritten` app `kubernetes/prod/apps/gameyfin/`, `ghcr.io/gameyfin/gameyfin:2`
+  (runs 2.7.1), LAN-only (Traefik private), CloudNativePG `gameyfin-db`, Authentik OIDC (blueprint,
+  matched by **email**, owner is in `Gameyfin Superadmins` → `GAMEYFIN_SUPERADMIN`), homepage tile.
+  Library moved to `/volume1/media/games/pc` by RomM's PR #645. Left, owner first-run in the UI:
+  add a library at `/library`, enable a metadata plugin (Administration → Plugins; until then the
+  scheduled scan logs "At least one metadata plugin must be enabled"), and scan.
+  - Operational notes (durable): the OIDC `roles` claim REPLACES the account's roles each login, so
+    the primary admin must stay in `Gameyfin Superadmins` or a login demotes them and Gameyfin
+    forces the setup wizard; OIDC settings load at startup, so **restart the deployment after
+    changing OIDC settings** (`kubectl rollout restart deploy/gameyfin -n gameyfin`); an OIDC login
+    overwrites the username with the `preferred_username` claim (here the owner's email); the image
+    is a floating `:2` tag (no pinned `x.y.z`), so Renovate can't track it.
 - **ImmichFrame beside Immich** (2026-10-28): `kubernetes/prod/apps/immich/immichframe/`, videos
   with sound, private route only. Its two Key Vault variables are in `cluster-secrets` (#443).
   After the app's pull request merges, read back: the pod Ready, the init container's log says "seeded",
@@ -504,7 +499,7 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   a non-ASCII byte in either reads wrong. One argument each; left for the next change to
   `docker/kea/`, since any change there makes Dockhand redeploy Kea, restarting DHCP.
 
-- **YAML the hygiene scans can't parse is skipped without a word**
+- **YAML the hygiene scans can't parse is skipped without a word** (PR #650 open)
   (`scripts/tests/test_secrets_hygiene.py`, each scan's `except Exception: continue`): three
   tracked files hold tags the safe loader refuses (Home Assistant's `configuration.yaml`,
   configarr's `config.yml`, `devices/door-bt-proxy/door-bt-proxy.yaml`), so the Secret,
@@ -536,7 +531,7 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   democratic-csi's synology-iscsi driver takes filesystem create options:
   `kubernetes/prod/system/democratic-csi/`); otherwise expect the wait for a large new volume.
 
-- **No check catches a `raw` script Ansible can't split** (found 2026-10-25, task 1302): Ansible
+- **No check catches a `raw` script Ansible can't split** (PR #652 open; found 2026-10-25, task 1302): Ansible
   splits a `raw` task's free-form text on quotes, comments included, so one bare apostrophe
   (`tasks/nas-bastion-keys.yml`, "ls's") failed the Synology run at loading, before any
   change. `--syntax-check` doesn't load `include_tasks` files, and the suite has no Ansible. A
@@ -721,7 +716,8 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   in use. Then `kubernetes_version` in `tofu/proxmox/talos-config.tf` in a commit,
   `ansible/kubernetes-update.yml` (its dry run first), the OpenTofu job, and afterwards the
   claude-code image's `KUBECTL_VERSION`.
-- **PyYAML's pin in the sync jobs, once it has Python 3.15 wheels**: Python 3.15.1 is in
+- **PyYAML's pin in the sync jobs, once it has Python 3.15 wheels** (PR #653 open: PyYAML 6.0.4
+  ships cp315 wheels incl. `musllinux_1_2_x86_64`, confirmed 2026-12-10): Python 3.15.1 is in
   (#14 and #300, merged 2026-10-23 before PyYAML had them; read back 2026-10-25: the Grimmory,
   media and Organizr sync jobs each succeeded on `python:3.15.1-alpine`, Baby Buddy's MCP pod
   Ready on 3.15.1). PyYAML 6.0.3, still its newest, has no cp315 wheels, so the four build it
