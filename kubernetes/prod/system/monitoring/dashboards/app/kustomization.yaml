@@ -18,6 +18,7 @@ configMapGenerator:
   - json/homelab/updates.json
   - json/homelab/backups.json
   - json/homelab/wall.json
+  - json/homelab/smtp-relay.json
   options:
     disableNameSuffixHash: true
     labels:
