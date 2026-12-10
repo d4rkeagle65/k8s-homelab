@@ -42,8 +42,11 @@ services:
     ports:
     # The funnel (host network namespace) reaches the WAF here; loopback only.
     - 127.0.0.1:8080:8080
-    # The web UI; loopback only (plaintext) -- reach it over an SSH tunnel.
+    # The web UI (plaintext). On loopback for the SSH tunnel, and on the host's
+    # management address so the cluster's Traefik can serve it at bunkerweb.${BASE_DOMAIN}
+    # with TLS + Authentik forward-auth (external-services/bunkerweb.yaml).
     - 127.0.0.1:7000:7000
+    - ${DOCKER_VM_1_MGMT_ADDRESS}:7000:7000
     volumes:
     - bw-storage:/data
     environment:

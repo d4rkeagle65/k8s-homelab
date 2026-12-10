@@ -239,6 +239,9 @@ spec:
                 - MQTTX:
                     - icon: mqttx.png
                       href: https://mqttx.${BASE_DOMAIN}
+                - BunkerWeb:
+                    - icon: bunkerweb.png
+                      href: https://bunkerweb.${BASE_DOMAIN}
                 - GitHub:
                     - icon: github.png
                       href: https://github.com/d4rkeagle65/k8s-homelab
