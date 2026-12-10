@@ -1,0 +1,30 @@
+# Exposes Mosquitto's WebSocket listener (service mosquitto:9001) over wss so the
+# browser-based MQTTX Web client can reach the broker. Traefik terminates TLS and
+# upgrades to the plain ws listener. Private networks only; MQTT credentials still
+# required by the broker. (Lives with mqttx-web rather than mosquitto, whose release
+# is capture-managed.)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mqtt-websocket
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-letsencrypt
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: traefik_private-networks@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: mqtt.${BASE_DOMAIN}
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: mosquitto
+            port:
+              number: 9001
+  tls:
+  - hosts:
+    - mqtt.${BASE_DOMAIN}
+    secretName: mqtt-websocket-tls

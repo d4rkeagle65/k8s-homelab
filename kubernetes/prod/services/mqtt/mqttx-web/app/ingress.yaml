@@ -1,0 +1,27 @@
+# MQTTX Web UI: private networks only (LAN, cluster, tailnet), no tunnel. The UI itself
+# holds nothing; the broker it talks to still requires MQTT credentials.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mqttx-web
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-letsencrypt
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: traefik_private-networks@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: mqttx.${BASE_DOMAIN}
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: mqttx-web
+            port:
+              number: 80
+  tls:
+  - hosts:
+    - mqttx.${BASE_DOMAIN}
+    secretName: mqttx-web-tls

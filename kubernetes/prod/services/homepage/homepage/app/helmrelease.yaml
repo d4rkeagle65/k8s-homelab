@@ -236,6 +236,9 @@ spec:
                 - Termix:
                     - icon: termix.png
                       href: https://termix${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}
+                - MQTTX:
+                    - icon: mqttx.png
+                      href: https://mqttx.${BASE_DOMAIN}
                 - GitHub:
                     - icon: github.png
                       href: https://github.com/d4rkeagle65/k8s-homelab
