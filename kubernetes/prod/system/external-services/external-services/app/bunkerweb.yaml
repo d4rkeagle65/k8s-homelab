@@ -1,0 +1,49 @@
+# BunkerWeb's admin UI, which runs in Docker on the primary Docker VM (docker/bunkerweb/).
+# Its compose publishes the (plaintext) UI on port 7000 of the host's management address;
+# DOCKHAND_ADDRESS is that address's hand-made Pi-hole name. Traefik terminates TLS and
+# gates it with Authentik forward-auth (authentik Admins, the mesh-mini.yaml outpost list
+# + the bunkerweb.yaml blueprint) on top of BunkerWeb's own admin login; LAN/VPN only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bunkerweb
+spec:
+  type: ExternalName
+  externalName: ${DOCKHAND_ADDRESS}
+  ports:
+  - name: http
+    port: 7000
+    protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bunkerweb
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-letsencrypt
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: traefik_private-networks@kubernetescrd,traefik_authentik@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: bunkerweb.${BASE_DOMAIN}
+    http:
+      paths:
+      - path: /outpost.goauthentik.io
+        pathType: Prefix
+        backend:
+          service:
+            name: authentik-outpost
+            port:
+              number: 9000
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: bunkerweb
+            port:
+              number: 7000
+  tls:
+  - hosts:
+    - bunkerweb.${BASE_DOMAIN}
+    secretName: bunkerweb-tls
