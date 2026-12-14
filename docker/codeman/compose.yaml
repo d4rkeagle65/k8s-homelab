@@ -3,12 +3,13 @@
 # "case" containers it spawns on the host's Docker daemon (Docker-outside-of-
 # Docker). Deployed by Dockhand through the VM's Hawser agent (a Git stack).
 #
-# Codeman owns its own code: it is built from, and bind-mounts, a clone of its
-# repo kept on the VM at /opt/codeman/src, and updates itself in place (App
-# Settings -> Updates) by git-pulling that clone. Hawser gets no build context,
-# so this stack builds from that host path rather than from this folder; turn on
-# "Build images on deploy" for the stack in Dockhand. No webhook: a redeploy
-# rebuilds and restarts Codeman, ending its running cases, so redeploy by hand.
+# Codeman owns its own code: it bind-mounts a clone of its repo kept on the VM at
+# /opt/codeman/src and updates itself in place (App Settings -> Updates) by
+# git-pulling that clone. Its image (codeman:local) is built ON THE VM'S HOST, not
+# by Dockhand: Dockhand's build runs where it can't see the host checkout, so this
+# stack only RUNS the pre-built image (pull_policy: never). Build it on the host
+# once, and again only when Codeman's own Dockerfile changes (README.md). No
+# webhook: a redeploy restarts Codeman, ending its running cases, redeploy by hand.
 #
 # It holds the host Docker socket and so controls the VM's Docker
 # (root-equivalent on that host); its own password (CODEMAN_PASSWORD) is the only
@@ -28,15 +29,12 @@
 #   TIMEZONE           from Key Vault
 services:
   codeman:
-    build:
-      context: /opt/codeman/src
-      dockerfile: docker/server.Dockerfile
-      args:
-        CODEMAN_RUNTIME_USER: codeman
-        PUID: "1000"
-        PGID: "1000"
+    # Built on the VM's host and only run here (README.md): Dockhand's build can't
+    # see the host checkout at /opt/codeman/src, so never build or pull -- just run
+    # the codeman:local image already on the host. The in-container self-updater
+    # keeps the code current via the /opt/codeman bind mount below.
     image: codeman:local
-    pull_policy: build
+    pull_policy: never
     container_name: codeman
     init: true
     restart: unless-stopped
