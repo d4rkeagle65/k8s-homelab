@@ -5,8 +5,11 @@
 #
 # The image (Clauster + the `claude` CLI) is built and pushed to GHCR by
 # .github/workflows/clauster-image.yml and pulled here -- Hawser gets no build
-# context, so the stack can't build it. Like kea-standby and garage (both via
-# Hawser), this stack has no webhook: redeploy it by hand after a merge.
+# context, so the stack can't build it. Dockhand redeploys this stack when
+# docker/clauster/ changes on main (its webhook, stack 21); a compose/config change
+# redeploys cleanly. A Dockerfile change also triggers the GHCR rebuild, which the
+# redeploy can race, so it may pull the previous :latest until the build finishes --
+# redeploy once it has.
 #
 # Reached at https://clauster.${BASE_DOMAIN} through Traefik + Authentik
 # forward-auth (a private, LAN/tailnet-only route;

@@ -13,6 +13,11 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
 
 ## Waiting on the owner
 
+- **Enable Clauster's webhook in Dockhand** (stack 21): the Flux Provider/Alert are in
+  `dockhand-webhooks`, but auto-redeploy on a `docker/clauster/` change needs the stack's webhook
+  turned on in Dockhand (secret `DOCKHAND_WEBHOOK_SECRET`), as the other stacks have. A Dockerfile
+  change also rebuilds the GHCR image (`clauster-image.yml`), which the redeploy can race — redeploy
+  once the build finishes.
 - **Key Vault's copy outside Azure** (`scripts/keyvault-secrets.ps1 -Export`): a first export
   opens with `-Read` (the owner, 2026-10-31). Left: once the secrets' reorganisation in another
   session settles, a fresh export, then `-Import` of it without `-Apply` against the same vault,
