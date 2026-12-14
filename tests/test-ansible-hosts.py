@@ -133,4 +133,59 @@ t.section("tasks files run on Semaphore as semaphore")
 for path in task_files:
     t.check(t.rel(path), localhost_uses(t.source(path)), [])
 
+t.section("every raw task's free-form is one Ansible can split")
+# Ansible splits a raw task's free-form on quotes, comments included, so one stray apostrophe
+# fails the whole run at load time, before any change (tasks/nas-bastion-keys.yml once held
+# "ls's"). --syntax-check doesn't load include_tasks files, so only parsing each raw free-form
+# with Ansible's own ModuleArgsParser catches it.
+RAW_KEYS = {"raw", "ansible.builtin.raw", "ansible.legacy.raw"}
+
+
+def raw_freeforms(node):
+    """Every (module key, free-form string) raw task found anywhere in a loaded document."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in RAW_KEYS and isinstance(value, str):
+                found.append((key, value))
+            else:
+                found += raw_freeforms(value)
+    elif isinstance(node, list):
+        for item in node:
+            found += raw_freeforms(item)
+    return found
+
+
+_raw_yaml = YAML(typ="safe", pure=True)
+raw_tasks = [(path, key, freeform)
+             for path in playbooks + task_files
+             for doc in (_raw_yaml.load_all(t.source(path)) or [])
+             for key, freeform in raw_freeforms(doc)]
+t.scanned("AnsibleRawTasks", len(raw_tasks), "raw-task free-forms")
+
+try:
+    from ansible.errors import AnsibleError
+    from ansible.parsing.mod_args import ModuleArgsParser
+    from ansible.plugins.loader import init_plugin_loader
+except Exception:  # noqa: BLE001 - Ansible is an environment prerequisite, not always present
+    t.detail("Ansible not importable; the split check is skipped (run --include-environment)")
+else:
+    init_plugin_loader()
+
+    def raw_split_error(key, freeform):
+        """The first line of Ansible's error if it can't split this raw free-form, else None."""
+        try:
+            ModuleArgsParser({key: freeform}).parse()
+            return None
+        except AnsibleError as e:
+            return str(e).splitlines()[0]
+
+    t.check("SELF-TEST: a clean raw free-form parses",
+            raw_split_error("ansible.builtin.raw", "echo hello"), None)
+    t.check("  a stray apostrophe (Ansible splits on quotes) is CAUGHT",
+            raw_split_error("ansible.builtin.raw", "echo ls's thing") is not None, True)
+    for path, key, freeform in raw_tasks:
+        first = next((ln for ln in freeform.splitlines() if ln.strip()), "")
+        t.check("%s: %s" % (t.rel(path), first.strip()[:40]), raw_split_error(key, freeform), None)
+
 t.complete()
