@@ -9,13 +9,14 @@ alongside `docker/clauster/` (a different take on the same idea).
 
 ## Why this stack is unusual
 
-Codeman owns its own code: its compose **builds from, and bind-mounts, a clone of
-its own repo**, and it updates itself in place (App Settings → Updates) by
-git-pulling that clone. Hawser only gets the compose *content* (no build context),
-so this stack builds from a clone kept on the VM at `/opt/codeman/src` instead of
-from this folder. Turn on **"Build images on deploy"** for the stack in Dockhand.
-There's **no webhook**: a redeploy rebuilds and restarts Codeman, ending its
-running cases, so redeploy by hand.
+Codeman owns its own code: it **bind-mounts a clone of its own repo** and updates
+itself in place (App Settings → Updates) by git-pulling that clone. Its image
+(`codeman:local`) is built **on the VM's host**, not by Dockhand — Dockhand's build
+runs where it can't see the host checkout at `/opt/codeman/src`, so the stack only
+**runs** the pre-built image (`pull_policy: never`). You build the image on the host
+once (below), and again only when Codeman's own Dockerfile changes; the in-container
+self-updater handles ordinary code updates. There's **no webhook**: a redeploy
+restarts Codeman, ending its running cases, so redeploy by hand.
 
 ## Security
 
@@ -33,12 +34,15 @@ follow-up, not done here).
 3. **Password:** put a strong password in Key Vault as `CODEMAN-PASSWORD` (HTTP Basic, user `admin`).
 4. **Socket group:** `stat -c '%g' /var/run/docker.sock` on the VM, and set `DOCKER_SOCKET_GID`
    to it in the stack's Dockhand environment (compose falls back to `999`).
-5. **Dockhand:** add the stack to the second Docker VM's environment, bind Key Vault as its secret
-   provider (empty selector), turn on **"Build images on deploy"**, deploy. The first start builds
-   the server image from `/opt/codeman/src`; the first Docker case auto-builds the agent image.
-6. **Claude login:** open the UI (step below), start a Shell/Terminal session, and sign Claude in
-   there; the login persists in `/opt/codeman/appdata`. New cases with "Mount host credentials" on
-   inherit it.
+5. **Build the image on the host** (once; a plain `docker build` on the VM finds the checkout,
+   Dockhand's build can't): `cd /opt/codeman/src && docker build -f docker/server.Dockerfile
+   --build-arg CODEMAN_RUNTIME_USER=codeman --build-arg PUID=1000 --build-arg PGID=1000 -t
+   codeman:local .` — slow (~10+ min cold: npm install + build + a native compile).
+6. **Dockhand:** add the stack to the second Docker VM's environment, bind Key Vault as its secret
+   provider (empty selector), leave **"Build images on deploy" off**, and deploy — it runs the image
+   you built. The first Docker case auto-builds the agent image.
+7. **Claude login:** open the UI (below), start a Shell/Terminal session, and sign Claude in there;
+   the login persists in `/opt/codeman/appdata`. New cases with "Mount host credentials" on inherit it.
 
 ## Reaching the UI
 
@@ -52,8 +56,9 @@ Phone access uses Codeman's single-use QR tokens shown in the desktop UI.
 ## Updating
 
 Codeman updates its own code in place (App Settings → Updates), which git-pulls
-`/opt/codeman/src` and rebuilds in the container. A Dockhand redeploy also rebuilds
-from that clone. Either restarts Codeman and ends running cases.
+`/opt/codeman/src` and rebuilds inside the container (ending running cases). Only
+Codeman's base image needs a host rebuild, and only when its own Dockerfile changes
+— rerun the `docker build` from step 5 on the VM, then redeploy.
 
 ## Variables
 
