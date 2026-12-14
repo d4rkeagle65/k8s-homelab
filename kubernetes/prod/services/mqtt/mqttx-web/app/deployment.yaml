@@ -1,0 +1,42 @@
+# MQTTX Web: a browser-based MQTT client (static SPA served by nginx). It's purely
+# client-side - it connects from the browser to a broker's WebSocket endpoint you enter
+# (here wss://mqtt.${BASE_DOMAIN}, ingress-mqtt-ws.yaml -> Mosquitto's 9001 ws listener),
+# so it stores no data and needs no backend/config. The lightest of the MQTT UIs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqttx-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mqttx-web
+  template:
+    metadata:
+      labels:
+        app: mqttx-web
+    spec:
+      containers:
+      - name: mqttx-web
+        image: emqx/mqttx-web:v1.13.3
+        ports:
+        - name: http
+          containerPort: 80
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+            add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]

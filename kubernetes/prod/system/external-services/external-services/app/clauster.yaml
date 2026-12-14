@@ -4,8 +4,8 @@
 # forward-auth proxy restricts it to authentik Admins; Clauster's own password is
 # a second layer. The VM's management address is an IP, so a selector-less Service
 # plus a hand-written EndpointSlice points at it (the nodes reach the management
-# network on eth1, so Traefik can too). The authentik-outpost Service below serves
-# the /outpost.goauthentik.io callback from this namespace.
+# network on eth1, so Traefik can too). The namespace's shared authentik-outpost
+# Service (authentik-outpost.yaml) serves the /outpost.goauthentik.io callback.
 apiVersion: v1
 kind: Service
 metadata:
@@ -34,27 +34,6 @@ endpoints:
   - ${DOCKER_VM_2_MGMT_ADDRESS}
   conditions:
     ready: true
----
-# Serves the Authentik forward-auth callback from this namespace (the outpost
-# itself runs in authentik). The shared "authentik" Traefik middleware asks the
-# default-proxy-outpost; this route sends /outpost.goauthentik.io to it.
-apiVersion: v1
-kind: Service
-metadata:
-  labels:
-    app: authentik-outpost
-  name: authentik-outpost
-spec:
-  externalName: ak-outpost-default-proxy-outpost.authentik.svc.${CLUSTER_DOMAIN}
-  ports:
-  - name: 9000-9000
-    port: 9000
-    protocol: TCP
-    targetPort: 9000
-  selector:
-    app: authentik-outpost
-  sessionAffinity: None
-  type: ExternalName
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
