@@ -18,6 +18,14 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
   turned on in Dockhand (secret `DOCKHAND_WEBHOOK_SECRET`), as the other stacks have. A Dockerfile
   change also rebuilds the GHCR image (`clauster-image.yml`), which the redeploy can race — redeploy
   once the build finishes.
+- **Deploy Codeman on the second Docker VM**: the `docker/codeman/` stack is in the repo, but it
+  builds from, and bind-mounts, a clone of Codeman's own repo on the VM, so nothing runs until the
+  one-time steps in `docker/codeman/README.md`: clone github.com/Ark0N/Codeman to `/opt/codeman/src`,
+  create `/opt/codeman/{appdata,cases}` (uid 1000), put a strong password in Key Vault as
+  `CODEMAN-PASSWORD`, set `DOCKER_SOCKET_GID` in Dockhand to the VM's docker.sock group, add the
+  stack to the second Docker VM's environment with "Build images on deploy" on, deploy, then sign
+  Claude in from a Shell session in the UI. Reach it via an SSH tunnel (published on loopback only;
+  it holds the host Docker socket, root-equivalent on that VM).
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
   `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`. On the Docker host's
   Claude, save the address in the credentials shell, restart the lanes and run its test

@@ -1,0 +1,127 @@
+# Codeman (github.com/Ark0N/Codeman) on the second Docker VM: a self-hosted
+# dashboard that runs AI coding agents (Claude Code among them) as isolated
+# "case" containers it spawns on the host's Docker daemon (Docker-outside-of-
+# Docker). Deployed by Dockhand through the VM's Hawser agent (a Git stack).
+#
+# Codeman owns its own code: it is built from, and bind-mounts, a clone of its
+# repo kept on the VM at /opt/codeman/src, and updates itself in place (App
+# Settings -> Updates) by git-pulling that clone. Hawser gets no build context,
+# so this stack builds from that host path rather than from this folder; turn on
+# "Build images on deploy" for the stack in Dockhand. No webhook: a redeploy
+# rebuilds and restarts Codeman, ending its running cases, so redeploy by hand.
+#
+# It holds the host Docker socket and so controls the VM's Docker
+# (root-equivalent on that host); its own password (CODEMAN_PASSWORD) is the only
+# gate. So it is published on loopback only -- reach it with an SSH local-forward
+# from your PC (ssh -L 3000:localhost:3000 <vm>), as Codeman itself suggests a
+# tunnel for remote access. Cases run their agent with
+# --dangerously-skip-permissions by default. See README.md.
+#
+# One-time on the VM (README.md): clone Codeman to /opt/codeman/src, create
+# /opt/codeman/{appdata,cases} owned by uid 1000, set DOCKER_SOCKET_GID to the
+# host socket's group, then sign Claude in from a Shell session in the UI.
+#
+# Variables (set in the stack's environment in Dockhand):
+#   CODEMAN_PASSWORD   the dashboard's HTTP Basic password, from Key Vault
+#   DOCKER_SOCKET_GID  the host's docker.sock group id
+#                      (stat -c '%g' /var/run/docker.sock); blank -> 999
+#   TIMEZONE           from Key Vault
+services:
+  codeman:
+    build:
+      context: /opt/codeman/src
+      dockerfile: docker/server.Dockerfile
+      args:
+        CODEMAN_RUNTIME_USER: codeman
+        PUID: "1000"
+        PGID: "1000"
+    image: codeman:local
+    pull_policy: build
+    container_name: codeman
+    init: true
+    restart: unless-stopped
+    # The Codeman server (Node). Each case is a SEPARATE sibling container with
+    # its own memory, not under this cap; the VM has no swap, so watch
+    # `docker stats` as cases (and Clauster) run alongside it.
+    mem_limit: 2g
+    # Loopback only: this dashboard controls the host's Docker. Reach it over an
+    # SSH tunnel. Codeman binds all interfaces inside the container.
+    ports:
+    - "127.0.0.1:3000:3000"
+    environment:
+      CODEMAN_IN_CONTAINER: "1"
+      # Let the in-app updater restart the server by exiting (restart relaunches it).
+      CODEMAN_RESTART_BY_EXIT: "1"
+      CODEMAN_HOST: "0.0.0.0"
+      CODEMAN_PORT: "3000"
+      CODEMAN_USERNAME: admin
+      CODEMAN_PASSWORD: ${CODEMAN_PASSWORD}
+      # Host-side path backing the container's home, so case credential/seed
+      # mounts resolve in the host daemon's namespace.
+      CODEMAN_DOCKER_HOST_HOME: /opt/codeman/appdata
+      # Case workspaces: the same absolute path on the host and in the container.
+      CODEMAN_CASES_PATH: /opt/codeman/cases
+      # No reverse proxy in front (loopback + tunnel), so no extra Host allowlist.
+      CODEMAN_ALLOWED_HOSTS: ""
+      CODEMAN_DOCKER_BRIDGE_HOOKS: "0"
+      # The VM has no swap; flip to "1" if `docker info` reports SwapLimit=false
+      # and case creation warns about swap.
+      CODEMAN_DOCKER_DISABLE_SWAP_LIMIT: "0"
+      GEMINI_API_KEY: ""
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TIMEZONE}
+    # Reach the host Docker socket without running as root.
+    group_add:
+    - "${DOCKER_SOCKET_GID:-999}"
+    volumes:
+    # App data and CLI logins persist on the host.
+    - type: bind
+      source: /opt/codeman/appdata
+      target: /home/codeman
+    # Case workspaces, at the same absolute path the host daemon sees.
+    - type: bind
+      source: /opt/codeman/cases
+      target: /opt/codeman/cases
+    # The host daemon, for the sibling case containers (Docker-outside-of-Docker).
+    - type: bind
+      source: /var/run/docker.sock
+      target: /var/run/docker.sock
+    # Codeman's own checkout, so in-app updates land on the host and survive.
+    - type: bind
+      source: /opt/codeman/src
+      target: /opt/codeman
+    # Container-built artefacts, layered over the checkout (seeded from the image).
+    - type: volume
+      source: codeman-node-modules
+      target: /opt/codeman/node_modules
+    - type: volume
+      source: codeman-dist
+      target: /opt/codeman/dist
+    extra_hosts:
+    - "host.docker.internal:host-gateway"
+    security_opt:
+    - no-new-privileges:true
+    cap_drop:
+    - ALL
+    # The entrypoint fixes bind-mount ownership as root then drops to PUID:PGID;
+    # tini (init: true) needs KILL to forward signals. Codeman pins this set.
+    cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    - KILL
+    - SETGID
+    - SETUID
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - >-
+        node -e "fetch('http://127.0.0.1:3000/api/status').then((r) => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  codeman-node-modules:
+  codeman-dist:
