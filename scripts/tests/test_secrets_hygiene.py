@@ -296,6 +296,25 @@ def test_no_public_ip_addresses(repo_root, all_yaml_files, load_yaml_all, allowl
     )
 
 
+def test_every_yaml_file_parses(repo_root, all_yaml_files, load_yaml_all):
+    """The Secret/entropy/env-var/public-IP scans above load each YAML file and skip any they
+    can't parse. A file that silently fails to load is one those scans never read, so a leaked
+    value in it would pass unseen. Application tags are tolerated (conftest `_keep_unknown_tag`,
+    which lets Home Assistant / ESPHome / configarr files load); anything still unparseable is
+    surfaced here rather than skipped without a word.
+    """
+    unparseable = []
+    for path in all_yaml_files:
+        try:
+            load_yaml_all(path)
+        except Exception as e:  # noqa: BLE001 - any load failure means the scans skipped it
+            unparseable.append((path.relative_to(repo_root).as_posix(), type(e).__name__))
+    assert not unparseable, (
+        "a tracked YAML file can't be parsed, so the content scans skip it unread -- fix the "
+        f"file, or teach conftest's loader its tag: {unparseable}"
+    )
+
+
 def test_shared_address_space_is_private():
     """RFC 6598 space (carrier-grade NAT, Tailscale's tailnet) isn't routed
     on the internet, so allowing it (Traefik's private-networks) is fine."""

@@ -15,10 +15,31 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 from ruamel.yaml.composer import ComposerError
+from ruamel.yaml.nodes import MappingNode, ScalarNode, SequenceNode
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _yaml = YAML(typ="safe", pure=True)
+
+
+def _keep_unknown_tag(constructor, tag_suffix, node):
+    """Load an application-specific YAML tag as its plain underlying value instead of refusing
+    the whole document. Home Assistant (`!secret`, `!include`), ESPHome (`!lambda`) and
+    configarr use such tags; without this the safe loader raised and the hygiene scans skipped
+    those files entirely, so a leaked value in one went unscanned. The tag is dropped and only
+    its scalar/sequence/mapping content is kept, which is all the scans read."""
+    if isinstance(node, ScalarNode):
+        return constructor.construct_scalar(node)
+    if isinstance(node, SequenceNode):
+        return constructor.construct_sequence(node, deep=True)
+    if isinstance(node, MappingNode):
+        return constructor.construct_mapping(node, deep=True)
+    return None
+
+
+# "" matches every tag prefix, but only as the fallback for tags that have no exact constructor
+# (the standard str/int/map/seq tags keep theirs), so this catches just the unknown ones.
+_yaml.constructor.add_multi_constructor("", _keep_unknown_tag)
 
 
 @pytest.fixture(scope="session")
