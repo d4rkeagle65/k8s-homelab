@@ -18,16 +18,14 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
   turned on in Dockhand (secret `DOCKHAND_WEBHOOK_SECRET`), as the other stacks have. A Dockerfile
   change also rebuilds the GHCR image (`clauster-image.yml`), which the redeploy can race — redeploy
   once the build finishes.
-- **Deploy Codeman on the second Docker VM**: the `docker/codeman/` stack runs a `codeman:local`
-  image built on the VM's host (Dockhand can't build it -- its build can't see the host checkout),
-  so nothing runs until the one-time steps in `docker/codeman/README.md`: clone
-  github.com/Ark0N/Codeman to `/opt/codeman/src`, create `/opt/codeman/{appdata,cases}` (uid 1000),
-  build the image on the host (`docker build -f docker/server.Dockerfile -t codeman:local .` in that
-  dir -- slow, ~10+ min), put a strong password in Key Vault as `CODEMAN-PASSWORD`, set
-  `DOCKER_SOCKET_GID` in Dockhand to the VM's docker.sock group (989), add the stack to the second
-  Docker VM's environment with "Build images on deploy" OFF, deploy, then sign Claude in from a Shell
-  session. Reach it via an SSH tunnel (loopback only; it holds the host Docker socket,
-  root-equivalent on that VM).
+- **Finish Codeman's Traefik route on the second Docker VM**: Codeman is deployed and running
+  (loopback, via the host-built `codeman:local`). The `docker/codeman/` + `external-services/codeman.yaml`
+  + `codeman.yaml` Authentik blueprint changes add a private Traefik + forward-auth route at
+  `codeman.${BASE_DOMAIN}`. After they merge, redeploy the Codeman stack so it also publishes on the
+  mgmt address and takes `CODEMAN_ALLOWED_HOSTS` (keep `DOCKER_SOCKET_GID=989` set); the Flux route
+  and the Authentik blueprint apply on their own (force a reconcile if the Provider/ingress lag, as
+  Clauster's did). Authentik SSO sits in front of Codeman's own password; the base image is rebuilt
+  on the host only when Codeman's Dockerfile changes (`docker/codeman/README.md`).
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
   `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`. On the Docker host's
   Claude, save the address in the credentials shell, restart the lanes and run its test
