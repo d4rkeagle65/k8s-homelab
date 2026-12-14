@@ -19,9 +19,10 @@ with Claude Code from the signed apt repo (as `docker/claude-code` does) plus
 `clauster` from PyPI. Hawser receives only the compose file (no build context), so
 it can't build on the VM; instead GitHub Actions
 (`.github/workflows/clauster-image.yml`) builds and pushes it to
-`ghcr.io/d4rkeagle65/clauster:latest`, and this stack pulls it. A `Dockerfile`
-change on `main` rebuilds it; redeploy the stack by hand afterwards (no webhook,
-like kea-standby and garage).
+`ghcr.io/d4rkeagle65/clauster:latest`, and this stack pulls it. Dockhand redeploys
+the stack when `docker/clauster/` changes on `main` (its webhook, stack 21). A
+`Dockerfile` change also triggers the GHCR rebuild, which the redeploy can race, so
+it may pull the previous `:latest` until the build finishes — redeploy once it has.
 
 ## Access
 
@@ -48,6 +49,9 @@ callback Service, and the Ingress) and the `clauster.yaml` Authentik blueprint i
 5. **Claude login (once):** `docker exec -it clauster claude` (or
    `claude setup-token`) so the bridges inherit a login; it writes
    `/opt/clauster/config/.claude`, which persists across redeploys.
+6. **Webhook (auto-deploy):** turn on this stack's webhook in Dockhand (stack 21) so a
+   change to `docker/clauster/` on `main` redeploys it, as the other stacks do; the Flux
+   Provider/Alert are in `dockhand-webhooks`.
 
 The Authentik blueprint applies itself (the worker mounts the blueprints ConfigMap),
 and ExternalDNS gives `clauster.<domain>` a Pi-hole record from the Ingress.
