@@ -1,0 +1,41 @@
+# Builds docker/clauster/Dockerfile and pushes it to GitHub Container Registry,
+# because the second Docker VM reaches Dockhand through Hawser, which gets no
+# build context and so can't build the image itself (docker/clauster/README.md).
+# The docker/clauster stack pulls ghcr.io/d4rkeagle65/clauster:latest.
+#
+# Runs on a push to main that changes the Dockerfile (a base/version bump), and
+# on demand. GITHUB_TOKEN with packages:write pushes to this repo's own GHCR
+# namespace; make the package public once so the VM can pull it without a login.
+name: clauster-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docker/clauster/Dockerfile
+      - .github/workflows/clauster-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: docker/clauster
+          file: docker/clauster/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/d4rkeagle65/clauster:latest
+            ghcr.io/d4rkeagle65/clauster:${{ github.sha }}
