@@ -12,10 +12,12 @@
 # webhook: a redeploy restarts Codeman, ending its running cases, redeploy by hand.
 #
 # It holds the host Docker socket and so controls the VM's Docker
-# (root-equivalent on that host); its own password (CODEMAN_PASSWORD) is the only
-# gate. So it is published on loopback only -- reach it with an SSH local-forward
-# from your PC (ssh -L 3000:localhost:3000 <vm>), as Codeman itself suggests a
-# tunnel for remote access. Cases run their agent with
+# (root-equivalent on that host). Reached at https://codeman.${BASE_DOMAIN} through
+# Traefik + Authentik forward-auth (a private, LAN/tailnet-only route;
+# external-services/.../codeman.yaml), so Authentik SSO sits in front of its own
+# password. Published on the VM's management address for Traefik to reach, and on
+# loopback for an SSH tunnel; anything hitting the address directly gets only
+# Codeman's own password (as Stork and Clauster do). Cases run their agent with
 # --dangerously-skip-permissions by default. See README.md.
 #
 # One-time on the VM (README.md): clone Codeman to /opt/codeman/src, create
@@ -26,6 +28,8 @@
 #   CODEMAN_PASSWORD   the dashboard's HTTP Basic password, from Key Vault
 #   DOCKER_SOCKET_GID  the host's docker.sock group id
 #                      (stat -c '%g' /var/run/docker.sock); blank -> 999
+#   DOCKER_VM_2_MGMT_ADDRESS  the VM's management address Traefik reaches it on
+#   BASE_DOMAIN        the domain; codeman.<domain> is built from it
 #   TIMEZONE           from Key Vault
 services:
   codeman:
@@ -42,9 +46,10 @@ services:
     # its own memory, not under this cap; the VM has no swap, so watch
     # `docker stats` as cases (and Clauster) run alongside it.
     mem_limit: 2g
-    # Loopback only: this dashboard controls the host's Docker. Reach it over an
-    # SSH tunnel. Codeman binds all interfaces inside the container.
+    # Published on the mgmt address for Traefik (the route adds Authentik SSO) and
+    # on loopback for an SSH tunnel. Codeman binds all interfaces in the container.
     ports:
+    - ${DOCKER_VM_2_MGMT_ADDRESS}:3000:3000
     - "127.0.0.1:3000:3000"
     environment:
       CODEMAN_IN_CONTAINER: "1"
@@ -59,8 +64,8 @@ services:
       CODEMAN_DOCKER_HOST_HOME: /opt/codeman/appdata
       # Case workspaces: the same absolute path on the host and in the container.
       CODEMAN_CASES_PATH: /opt/codeman/cases
-      # No reverse proxy in front (loopback + tunnel), so no extra Host allowlist.
-      CODEMAN_ALLOWED_HOSTS: ""
+      # Traefik proxies codeman.<domain>, so that Host must be allowed or Codeman 403s it.
+      CODEMAN_ALLOWED_HOSTS: codeman.${BASE_DOMAIN}
       CODEMAN_DOCKER_BRIDGE_HOOKS: "0"
       # The VM has no swap; flip to "1" if `docker info` reports SwapLimit=false
       # and case creation warns about swap.
