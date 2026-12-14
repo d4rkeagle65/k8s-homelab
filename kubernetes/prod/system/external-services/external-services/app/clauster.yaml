@@ -1,0 +1,92 @@
+# Clauster (docker/clauster/) on the second Docker VM, served through Traefik on
+# the private networks only, behind Authentik forward-auth (blueprint
+# clauster.yaml). Its dashboard can run shell commands on that VM, so the
+# forward-auth proxy restricts it to authentik Admins; Clauster's own password is
+# a second layer. The VM's management address is an IP, so a selector-less Service
+# plus a hand-written EndpointSlice points at it (the nodes reach the management
+# network on eth1, so Traefik can too). The namespace's shared authentik-outpost
+# Service (authentik-outpost.yaml) serves the /outpost.goauthentik.io callback.
+apiVersion: v1
+kind: Service
+metadata:
+  name: clauster
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 7621
+    targetPort: 7621
+    protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: clauster
+  labels:
+    kubernetes.io/service-name: clauster
+addressType: IPv4
+ports:
+- name: http
+  port: 7621
+  protocol: TCP
+endpoints:
+- addresses:
+  - ${DOCKER_VM_2_MGMT_ADDRESS}
+  conditions:
+    ready: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: clauster
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-letsencrypt
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: traefik_private-networks@kubernetescrd,traefik_authentik@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: clauster.${BASE_DOMAIN}
+    http:
+      paths:
+      - path: /outpost.goauthentik.io
+        pathType: Prefix
+        backend:
+          service:
+            name: authentik-outpost
+            port:
+              number: 9000
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: clauster
+            port:
+              number: 7621
+  tls:
+  - hosts:
+    - clauster.${BASE_DOMAIN}
+    secretName: clauster-tls
+---
+# Plain http:// redirects to https:// (the route above listens on websecure only,
+# and the Cloudflare tunnel has no route for this host).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: clauster-http-redirect
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: traefik_redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: clauster.${BASE_DOMAIN}
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: clauster
+            port:
+              number: 7621

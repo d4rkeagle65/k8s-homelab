@@ -12,6 +12,7 @@ kind: Kustomization
 resources:
 - authentik-outpost.yaml
 - bunkerweb.yaml
+- clauster.yaml
 - databasus.yaml
 - dockhand.yaml
 - netbox.yaml

@@ -1,0 +1,49 @@
+# Clauster on the second Docker VM, deployed by Dockhand through
+# that VM's Hawser agent (a Git stack). It is one FastAPI container that spawns
+# and manages Claude Code `claude remote-control` bridges as child processes, from
+# a browser; the bridges show up at claude.ai/code and in the Claude app.
+#
+# The image (Clauster + the `claude` CLI) is built and pushed to GHCR by
+# .github/workflows/clauster-image.yml and pulled here -- Hawser gets no build
+# context, so the stack can't build it. Like kea-standby and garage (both via
+# Hawser), this stack has no webhook: redeploy it by hand after a merge.
+#
+# Reached at https://clauster.${BASE_DOMAIN} through Traefik + Authentik
+# forward-auth (a private, LAN/tailnet-only route;
+# kubernetes/prod/system/external-services/.../clauster.yaml). It is published on
+# the VM's management address, which the cluster (and so Traefik) reaches it on --
+# the same address n8n and kea-standby use for this VM -- and on loopback for the
+# VM itself. Clauster's own password is the backstop for anything reaching the
+# address directly (as Stork's own login is behind its Traefik+OIDC route).
+#
+# One-time on the VM, so the bridges have a Claude login to inherit (uid 1000,
+# HOME=/config): docker exec -it clauster claude   (or: claude setup-token)
+# -- it writes /opt/clauster/config/.claude, which persists across redeploys.
+#
+# Variables (set in the stack's environment in Dockhand), from Key Vault (refs in .env):
+#   CLAUSTER_AUTH_PASSWORD_HASH  the dashboard's argon2id hash
+#                                (docker exec -it clauster clauster hash-password)
+#   BASE_DOMAIN                  the domain; clauster.<domain> is built from it
+#   DOCKER_VM_2_MGMT_ADDRESS     the VM's management address Traefik reaches it on
+services:
+  clauster:
+    # One container holds every bridge as a subprocess sharing this cap (no
+    # per-bridge isolation, unlike docker/claude-code's lanes); the VM has ~6.7 GB
+    # free. Watch `docker stats clauster` as bridges are added.
+    mem_limit: 4g
+    image: ghcr.io/d4rkeagle65/clauster:latest
+    container_name: clauster
+    restart: unless-stopped
+    environment:
+      CLAUSTER_AUTH_ENABLED: "true"
+      CLAUSTER_AUTH_PASSWORD_REQUIRED: "true"
+      CLAUSTER_AUTH_PASSWORD_HASH: ${CLAUSTER_AUTH_PASSWORD_HASH}
+      # The browser-facing origins Clauster accepts: the Traefik route, and
+      # loopback for a direct SSH-tunnel look from the VM.
+      CLAUSTER_AUTH_ALLOWED_ORIGINS: https://clauster.${BASE_DOMAIN},http://localhost:7621
+    ports:
+    - ${DOCKER_VM_2_MGMT_ADDRESS}:7621:7621
+    - 127.0.0.1:7621:7621
+    volumes:
+    - /opt/clauster/config:/config        # clauster.yml, state, and the claude login (/config/.claude)
+    - /opt/clauster/projects:/projects    # repos / working dirs the bridges operate in
