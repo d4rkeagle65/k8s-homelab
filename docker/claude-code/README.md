@@ -220,6 +220,35 @@ Kea reads (`docker/kea/README.md`).
    docker exec claude-code-main sh -c 'curl -s -u "$(cat ~/.kea-api)" -H "Content-Type: application/json" -d "{\"command\": \"version-get\"}" http://127.0.0.1:8000/'
    ```
 
+### Semaphore API token
+
+`.semaphore-token` holds an API token of the Semaphore user the lanes act as, and
+`.semaphore-url` Semaphore's address, `https://semaphore.<your domain>` (its private
+route: from these containers the host's management address doesn't reach it,
+`docker/CLAUDE.md`). `scripts/semaphore_run.py` reads both from `~/`; the `semaphore`
+skill (`.claude/skills/semaphore/`) says how sessions use it. A token of its own
+(Semaphore's API Tokens page, signed in as that user) can be revoked without touching
+the PC's.
+
+1. On the PC, copy the token to the clipboard from wherever you keep it.
+
+2. In the credentials shell, save the token and the address:
+
+   ```sh
+   save-secret .semaphore-token
+   ```
+
+   ```sh
+   save-secret .semaphore-url
+   ```
+
+   A lane started before a file existed links it at its next restart. Test it from
+   a lane (a list of templates means it works):
+
+   ```sh
+   docker exec -u claude claude-code-main sh -c 'cd ~/main && python3 scripts/semaphore_run.py templates'
+   ```
+
 ### Key Vault sign-in
 
 The `k8s-homelab-claude-code` service principal, with "Key Vault Secrets User" on
