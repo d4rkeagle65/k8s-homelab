@@ -13,15 +13,6 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
 
 ## Waiting on the owner
 
-- **Deploy Clauster on the second Docker VM**: the stack, its GHCR image workflow, the
-  Traefik + Authentik forward-auth route and the blueprint are in the repo (`docker/clauster/`,
-  `.github/workflows/clauster-image.yml`, `external-services/.../clauster.yaml`, the `clauster.yaml`
-  blueprint in `authentik-extras`), but nothing is live until the one-time steps in
-  `docker/clauster/README.md`: make the GHCR `clauster` package public, put the argon2id hash in
-  Key Vault as `CLAUSTER-AUTH-PASSWORD-HASH`, create `/opt/clauster/{config,projects}` (uid 1000),
-  add the stack to the second Docker VM's environment in Dockhand and deploy, then `docker exec -it
-  clauster claude` once so the bridges inherit a login. Redeploy by hand after a Dockerfile change
-  (no webhook); the stack pulls `:latest`.
 - **Key Vault's copy outside Azure** (`scripts/keyvault-secrets.ps1 -Export`): a first export
   opens with `-Read` (the owner, 2026-10-31). Left: once the secrets' reorganisation in another
   session settles, a fresh export, then `-Import` of it without `-Apply` against the same vault,
