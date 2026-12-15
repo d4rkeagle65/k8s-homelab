@@ -48,6 +48,9 @@ id_ed25519*
 # list (scripts/secret_words.py) is absent, and never committed.
 .secret-words
 /secrets/
-/.creds/
+# .creds/ holds local credentials (never committed); its sanitized README.md is the one
+# tracked exception -- ignore the folder's contents, then re-include that file.
+/.creds/*
+!/.creds/README.md
 # The front-door Bluetooth proxy's ESPHome secrets: its folder's own .gitignore ignores them too.
 devices/door-bt-proxy/secrets.yaml
