@@ -36,6 +36,10 @@ services:
     mem_limit: 4g
     image: ghcr.io/d4rkeagle65/clauster:latest
     container_name: clauster
+    # Pin the hostname so the bridge's environment registers under a stable,
+    # readable name instead of the random container-ID hash Docker assigns each
+    # recreate. Encodes which Docker VM this Clauster runs on.
+    hostname: clauster-vm2
     restart: unless-stopped
     environment:
       CLAUSTER_AUTH_ENABLED: "true"
