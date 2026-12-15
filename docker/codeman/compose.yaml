@@ -5,10 +5,11 @@
 #
 # Codeman owns its own code: it bind-mounts a clone of its repo kept on the VM at
 # /opt/codeman/src and updates itself in place (App Settings -> Updates) by
-# git-pulling that clone. Its image (codeman:local) is built ON THE VM'S HOST, not
-# by Dockhand: Dockhand's build runs where it can't see the host checkout, so this
-# stack only RUNS the pre-built image (pull_policy: never). Build it on the host
-# once, and again only when Codeman's own Dockerfile changes (README.md). No
+# git-pulling that clone. Its image (homelab/codeman:local, Codeman's codeman:local
+# plus this folder's Dockerfile) is built ON THE VM'S HOST, not by Dockhand:
+# Dockhand's build runs where it can't see the host checkout, so this stack only
+# RUNS the pre-built image (pull_policy: never). Build both on the host once, and
+# again when either Dockerfile changes (README.md). No
 # webhook: a redeploy restarts Codeman, ending its running cases, redeploy by hand.
 #
 # It holds the host Docker socket and so controls the VM's Docker
@@ -35,9 +36,10 @@ services:
   codeman:
     # Built on the VM's host and only run here (README.md): Dockhand's build can't
     # see the host checkout at /opt/codeman/src, so never build or pull -- just run
-    # the codeman:local image already on the host. The in-container self-updater
-    # keeps the code current via the /opt/codeman bind mount below.
-    image: codeman:local
+    # the image already on the host: codeman:local plus this folder's Dockerfile
+    # (this repo's tools). The in-container self-updater keeps the code current via
+    # the /opt/codeman bind mount below.
+    image: homelab/codeman:local
     pull_policy: never
     container_name: codeman
     init: true

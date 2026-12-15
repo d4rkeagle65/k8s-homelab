@@ -24,8 +24,19 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
   `codeman.${BASE_DOMAIN}`. After they merge, redeploy the Codeman stack so it also publishes on the
   mgmt address and takes `CODEMAN_ALLOWED_HOSTS` (keep `DOCKER_SOCKET_GID=989` set); the Flux route
   and the Authentik blueprint apply on their own (force a reconcile if the Provider/ingress lag, as
-  Clauster's did). Authentik SSO sits in front of Codeman's own password; the base image is rebuilt
-  on the host only when Codeman's Dockerfile changes (`docker/codeman/README.md`).
+  Clauster's did). Authentik SSO sits in front of Codeman's own password.
+- **Build `homelab/codeman:local` on the second Docker VM, then redeploy Codeman**:
+  the stack now runs Codeman's `codeman:local` plus
+  `docker/codeman/Dockerfile`, which adds the lanes' tools (kubectl, flux, helm, OpenTofu, `gh`,
+  PowerShell, Python 3.13 with the scripts' packages). With `pull_policy: never`, a redeploy
+  before that image exists on the VM fails, the route redeploy above included: build it first
+  (`docker/codeman/README.md`, step 5), and rebuild it after Codeman's own image changes.
+- **Codeman's sessions have no credentials where the scripts look**: no kubeconfig, so the new
+  kubectl and flux reach nothing (a ServiceAccount of its own, as the lanes' `claude-code` one,
+  is the owner's call), and the API tokens sit in the case's gitignored `.creds/` while
+  `semaphore_run.py`, `netbox_seed.py` and `ha_iot_setup.py` read `~/.<name>`; `~/.semaphore-url`
+  is absent too, so the `semaphore` skill refuses there. `az`, a `tests/test_config.toml`
+  prerequisite, is in neither image: Codeman's build argument `CODEMAN_INSTALL_AZ=1` adds it.
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
   `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`. On the Docker host's
   Claude, save the address in the credentials shell, restart the lanes and run its test
