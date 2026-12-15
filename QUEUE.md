@@ -13,16 +13,6 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
 
 ## Waiting on the owner
 
-- **Enable Clauster's webhook in Dockhand** (stack 21): the Flux Provider/Alert are in
-  `dockhand-webhooks`, but auto-redeploy on a `docker/clauster/` change needs the stack's webhook
-  turned on in Dockhand (secret `DOCKHAND_WEBHOOK_SECRET`), as the other stacks have. A Dockerfile
-  change also rebuilds the GHCR image (`clauster-image.yml`), which the redeploy can race — redeploy
-  once the build finishes. Symptom when the secret is missing: the Alert posts but Dockhand answers
-  `401 Invalid webhook signature` (seen in notification-controller logs), so nothing redeploys.
-- **BunkerWeb's webhook in Dockhand has the wrong secret** (stack `bunkerweb`, found 2026-12-15):
-  its Flux Alert `dockhand-bunkerweb` posts but Dockhand answers the same `401 Invalid webhook
-  signature` clauster had, so a `docker/bunkerweb/` change does not auto-redeploy. Set the stack's
-  webhook secret in Dockhand to match `DOCKHAND_WEBHOOK_SECRET`, as the 16 working stacks have.
 - **Finish Codeman's Traefik route on the second Docker VM**: Codeman is deployed and running
   (loopback, via the host-built `codeman:local`). The `docker/codeman/` + `external-services/codeman.yaml`
   + `codeman.yaml` Authentik blueprint changes add a private Traefik + forward-auth route at
