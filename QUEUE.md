@@ -13,14 +13,6 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
 
 ## Waiting on the owner
 
-- **Finish Codeman's Traefik route on the second Docker VM**: Codeman is deployed and running
-  (loopback, via the host-built `codeman:local`). The `docker/codeman/` + `external-services/codeman.yaml`
-  + `codeman.yaml` Authentik blueprint changes add a private Traefik + forward-auth route at
-  `codeman.${BASE_DOMAIN}`. After they merge, redeploy the Codeman stack so it also publishes on the
-  mgmt address and takes `CODEMAN_ALLOWED_HOSTS` (keep `DOCKER_SOCKET_GID=989` set); the Flux route
-  and the Authentik blueprint apply on their own (force a reconcile if the Provider/ingress lag, as
-  Clauster's did). Authentik SSO sits in front of Codeman's own password; the base image is rebuilt
-  on the host only when Codeman's Dockerfile changes (`docker/codeman/README.md`).
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
   `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`. On the Docker host's
   Claude, save the address in the credentials shell, restart the lanes and run its test
