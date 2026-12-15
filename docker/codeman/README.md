@@ -11,10 +11,11 @@ alongside `docker/clauster/` (a different take on the same idea).
 
 Codeman owns its own code: it **bind-mounts a clone of its own repo** and updates
 itself in place (App Settings → Updates) by git-pulling that clone. Its image
-(`codeman:local`) is built **on the VM's host**, not by Dockhand — Dockhand's build
+(`homelab/codeman:local`: Codeman's `codeman:local` plus this folder's `Dockerfile`, which
+adds this repo's tools) is built **on the VM's host**, not by Dockhand — Dockhand's build
 runs where it can't see the host checkout at `/opt/codeman/src`, so the stack only
-**runs** the pre-built image (`pull_policy: never`). You build the image on the host
-once (below), and again only when Codeman's own Dockerfile changes; the in-container
+**runs** the pre-built image (`pull_policy: never`). You build the images on the host
+once (below), and again only when a Dockerfile changes; the in-container
 self-updater handles ordinary code updates. There's **no webhook**: a redeploy
 restarts Codeman, ending its running cases, so redeploy by hand.
 
@@ -34,10 +35,15 @@ follow-up, not done here).
 3. **Password:** put a strong password in Key Vault as `CODEMAN-PASSWORD` (HTTP Basic, user `admin`).
 4. **Socket group:** `stat -c '%g' /var/run/docker.sock` on the VM, and set `DOCKER_SOCKET_GID`
    to it in the stack's Dockhand environment (compose falls back to `999`).
-5. **Build the image on the host** (once; a plain `docker build` on the VM finds the checkout,
-   Dockhand's build can't): `cd /opt/codeman/src && docker build -f docker/server.Dockerfile
-   --build-arg CODEMAN_RUNTIME_USER=codeman --build-arg PUID=1000 --build-arg PGID=1000 -t
-   codeman:local .` — slow (~10+ min cold: npm install + build + a native compile).
+5. **Build the images on the host** (a plain `docker build` on the VM finds the checkout,
+   Dockhand's build can't). Codeman's first: `cd /opt/codeman/src && docker build -f
+   docker/server.Dockerfile --build-arg CODEMAN_RUNTIME_USER=codeman --build-arg PUID=1000
+   --build-arg PGID=1000 -t codeman:local .` — slow (~10+ min cold: npm install + build + a
+   native compile). Then this folder's `Dockerfile` on top of it, which copies no files, so it
+   builds from `main` with no context: `curl -fsSL
+   https://raw.githubusercontent.com/<owner>/<repo>/main/docker/codeman/Dockerfile | docker
+   build -t homelab/codeman:local -`. It adds kubectl, flux, helm, OpenTofu, `gh`, PowerShell
+   and Python 3.13 with the scripts' packages; credentials still go in the home folder.
 6. **Dockhand:** add the stack to the second Docker VM's environment, bind Key Vault as its secret
    provider (empty selector), leave **"Build images on deploy" off**, and deploy — it runs the image
    you built. The first Docker case auto-builds the agent image.
@@ -56,9 +62,10 @@ Phone access uses Codeman's single-use QR tokens shown in the desktop UI.
 ## Updating
 
 Codeman updates its own code in place (App Settings → Updates), which git-pulls
-`/opt/codeman/src` and rebuilds inside the container (ending running cases). Only
-Codeman's base image needs a host rebuild, and only when its own Dockerfile changes
-— rerun the `docker build` from step 5 on the VM, then redeploy.
+`/opt/codeman/src` and rebuilds inside the container (ending running cases). The images
+need a host rebuild only when a Dockerfile changes: Codeman's (rebuild both, in step 5's
+order) or this folder's, including Renovate's version bumps (rebuild `homelab/codeman:local`).
+Then redeploy.
 
 ## Variables
 

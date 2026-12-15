@@ -219,7 +219,7 @@
       "enabled": false
     },
     {
-      "description": "OpenTofu itself (docker/claude-code/Dockerfile's TOFU_VERSION) must equal tofu/*/versions.tf's required_version, which is Semaphore's OpenTofu and left alone above: the three move by hand together, once Semaphore's image ships a newer one.",
+      "description": "OpenTofu itself (TOFU_VERSION in docker/claude-code/Dockerfile and docker/codeman/Dockerfile) must equal tofu/*/versions.tf's required_version, which is Semaphore's OpenTofu and left alone above: they all move by hand together, once Semaphore's image ships a newer one.",
       "matchPackageNames": [
         "opentofu/opentofu"
       ],
@@ -252,9 +252,10 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "homelab/* images are built on the Docker host from their Dockerfile (pull_policy: build), not pulled: there's nothing to look up.",
+      "description": "homelab/* images are built on a Docker host from their Dockerfile, not pulled, and so is codeman:local, Codeman's own image that docker/codeman/Dockerfile builds on (docker/codeman/README.md): there's nothing to look up.",
       "matchPackageNames": [
-        "homelab/**"
+        "homelab/**",
+        "codeman"
       ],
       "enabled": false
     },
