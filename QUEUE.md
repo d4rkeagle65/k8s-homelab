@@ -35,8 +35,15 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
   kubectl and flux reach nothing (a ServiceAccount of its own, as the lanes' `claude-code` one,
   is the owner's call), and the API tokens sit in the case's gitignored `.creds/` while
   `semaphore_run.py`, `netbox_seed.py` and `ha_iot_setup.py` read `~/.<name>`; `~/.semaphore-url`
-  is absent too, so the `semaphore` skill refuses there. `az`, a `tests/test_config.toml`
-  prerequisite, is in neither image: Codeman's build argument `CODEMAN_INSTALL_AZ=1` adds it.
+  is absent too, so the `semaphore` skill refuses there.
+- **What `run-all-tests.py --include-environment` still fails on in `homelab/codeman:local`**
+  (the image built and run as uid 1000, 2026-12-14): `az` is in neither that image nor the lanes'
+  (Codeman's build argument `CODEMAN_INSTALL_AZ=1` adds it); `git` is bookworm's 2.39.5, below
+  `test_config.toml`'s 2.40, and bookworm-backports has no newer one, so it moves only with
+  Codeman's base image or a git built from source; and `test-import-preflight` finds `pg8000`
+  (rreading-glasses' repair job), `pymysql` (Grimmory's relink job) and the `netbox.netbox`
+  collection (`ansible/inventory_plugins/netbox_fallback.py`) missing, which the lanes' image
+  lacks too: its pip line and an `ansible-galaxy collection install` would add them to both.
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
   `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`. On the Docker host's
   Claude, save the address in the credentials shell, restart the lanes and run its test
