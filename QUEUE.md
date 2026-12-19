@@ -114,6 +114,23 @@ Semaphore, with the first VM's reboot on 2026-10-22).
 
 ## Next
 
+- **mariadb-operator switchover can deadlock a cluster read-only, with no self-recovery**
+  (hit on `grimmory-db`, operator 26.10.1, 2026-12-19). A `ReplicasFirstPrimaryLast` roll (here
+  seemingly `autoFailover` firing, not a Renovate merge) started a primary switchover; one
+  replica couldn't reach the target GTID, so the operator looped `Wait sync` forever and held the
+  **old primary `read_only` on every retry** — the DB was down for writes ~7h and every write
+  failed (app symptom here: OIDC login failing on `insert into oidc_session`, and the authors
+  CronJob erroring). It does **not** self-heal: `replica.recovery` is gated behind the stuck
+  switchover reconcile, and a replica that diverged (GTID split, threads still "running") isn't
+  seen as unhealthy. Restarting the replica, the operator pod, and rebuilding the replica's PVC
+  did **not** clear it. **What worked:** scale the MariaDB `3 -> 2` to drop the stuck replica so
+  the switchover completes and promotes the new primary (suspend the app's Flux Kustomization
+  first so `replicas` isn't reverted; delete the dropped replica's leftover `storage-*` PVC, or
+  the scale-back fails `storage PVCs already exist`), verify writes, then scale back to `3` and
+  resume Flux. Left: report upstream (the no-timeout/no-rollback switchover holding the primary
+  read-only indefinitely is the real gap); `26.10.2` is available (rate-limited on the Renovate
+  Dependency Dashboard #3) but its replication fixes are mostly MaxScale-specific and don't
+  clearly cover this, so take it as hygiene, not the fix.
 - **Nextcloud first login and OIDC verification** (`kubernetes/prod/apps/nextcloud/`, PR #634):
   `nextcloud:35.0.3-apache` + CloudNativePG (`nextcloud-db`) + a dedicated Redis, LAN/VPN-only,
   local admin plus Authentik OIDC via `user_oidc` (blueprint `nextcloud.yaml` in
