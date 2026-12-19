@@ -1,0 +1,32 @@
+# File-level backup of the Obsidian CouchDB to Garage (see app/). Hand-written: the
+# obsidian release itself is captured Helm, but this backup CronJob is ours.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: obsidian-backup
+  namespace: flux-system
+spec:
+  commonMetadata:
+    labels:
+      app.kubernetes.io/part-of: obsidian
+      homelab.local/category: apps
+      homelab.local/env: prod
+      homelab.local/managed-by: hand
+  interval: 30m
+  path: ./kubernetes/prod/apps/obsidian/obsidian-backup/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  targetNamespace: obsidian
+  # Waits for the obsidian release so the CouchDB PVC it mounts exists.
+  dependsOn:
+  - name: obsidian
+  postBuild:
+    substituteFrom:
+    - kind: ConfigMap
+      name: cluster-settings
+      optional: true
+    - kind: Secret
+      name: cluster-secrets
+      optional: true
