@@ -11,9 +11,11 @@ and the order to set it up again. Its address, MAC and name are in NetBox and Ke
 Android Home app (a preferred `HOME` activity, picked from the "Select a Home app" chooser) and pointed at
 the in-cluster ImmichFrame server in its own settings (which hold the server address and an access secret).
 It supersedes the **Home HQ WebView** kiosk that the "Setting it up again", "Home HQ patch" and command-listener
-sections below still describe: Home HQ is installed and still launched at boot (`frame-boot.conf` `KIOSK=` was
-left pointing at it), but it lingers behind the native app, which stays in front as the Home app. The watchdog
-and the settings guard both act on the native app.
+sections below still describe: Home HQ is still installed, but the boot fixes no longer start it -
+`frame-boot.conf` `KIOSK` now names the native app (below), so a lost Home default brings the native app back,
+not Home HQ. The watchdog, the settings guard and the route guard all act on the native app. The native app
+binds a local port at launch and does not free it when its activity is only recreated, so launching it while a
+stale instance is still alive throws `EADDRINUSE`: `am force-stop com.immichframe.immichframe` first, then start it.
 
 **Home Assistant control is partly broken.** The `picture_frame_*` scripts POST to Home HQ's command
 listener on TCP 8766, which is still running (Home HQ lingers in the background, listening on IPv6), so
@@ -31,10 +33,11 @@ is not yet written down here - only its effect on what runs is reflected below.
 | WebView | 106.0.5249.126 (the stock 44 can't run ImmichFrame's page). |
 | Launchers | The native ImmichFrame app (`com.immichframe.immichframe`) is the Home app (preferred `HOME`), so it stays in front. Home HQ (`com.wesbos.homehq`, upstream's `dashboard/kiosk`) is still installed and still launched at boot but lingers behind. Rootless Launcher stays installed as the way back to Settings. Firefox is installed, unused. |
 | Kiosk display | The native ImmichFrame app, configured in its own settings with the ImmichFrame server address and an access secret. (Home HQ's saved URL - the same address as a web page - drove the earlier kiosk.) |
-| Boot fixes | Upstream's `scripts/pf1007l-boot` (`install.sh apply`): `MAC` (a fixed Wi-Fi MAC, made from the serial number), `NTP_SERVER` (a local time server), `WIFI_DEFER=1`, `POWER_FIX=1` (it runs on a charger above 500 mA), `IGNORE_IPV6_RA=1`, `KIOSK` set to Home HQ (now stale - the native app is the Home app and takes over), `ADB_ALLOW` empty. |
+| Boot fixes | Upstream's `scripts/pf1007l-boot` (`install.sh apply`): `MAC` (a fixed Wi-Fi MAC, made from the serial number), `NTP_SERVER` (a local time server), `WIFI_DEFER=1`, `POWER_FIX=1` (it runs on a charger above 500 mA), `IGNORE_IPV6_RA=1`, `KIOSK` set to the native ImmichFrame app (started only if the Home chooser shows at boot, i.e. the Home default was lost; was Home HQ), `ADB_ALLOW` empty. |
 | SSH | Dropbear on port 22, key-only, for root; the key allowed is the Termix bastion's (`bastion_ssh_keys`), in `/system/etc/dropbear/authorized_keys`, and Termix reaches it through NetBox (below). |
 | Watchdog | `watchdog/watchdog.sh`, started at boot: reboots the frame when the kiosk app (the native ImmichFrame app, per `watchdog/package`) is dead or stuck (below). |
 | Settings guard | `settings-guard/settings-guard.sh`, started at boot: when the native app's settings screen opens (a stray up/down swipe), sends BACK to return to the slideshow (below). |
+| Route guard | `route-guard/route-guard.sh`, started at boot: re-adds the IPv4 default route when a Wi-Fi link flap from the boot fixes drops it, so the frame can still route off its own subnet to the server (below). |
 | Home Assistant | **Partly working.** Scripts `picture_frame_next`, `_back`, `_pause`, `_mute` and `_reboot` POST to Home HQ's TCP 8766 listener (below), which still runs: `_mute` and `_reboot` (global) work, but `_next`/`_back`/`_pause` key Home HQ's hidden WebView, not the native app in front, so they don't change the slideshow. `ha_iot_setup.py` doesn't add it: Home Assistant's ADB library gets one connection from this firmware's adbd, which then stops answering anyone. |
 
 ## Setting it up again
@@ -83,6 +86,7 @@ adb connect <frame-address>:5555
 
 9. **SSH** (below).
 10. **The watchdog** (below).
+11. **The route guard** (below).
 
 Check the result:
 
@@ -224,6 +228,37 @@ Start it by rebooting, as with the watchdog. Confirm it is running and working:
 ```sh
 adb shell "for p in /proc/[0-9]*/cmdline; do cat \$p 2>/dev/null | tr '\0' ' '; echo; done" | grep settings-guard
 adb shell logcat -d | grep ImmichSettingsGuard   # "started", then "settings opened -> BACK" after a swipe
+```
+
+## The route guard
+
+`route-guard/route-guard.sh` (in `/data/local/route-guard/`, mode 700) runs at boot and re-adds the
+IPv4 default route whenever it goes missing. The deferred-Wi-Fi boot fixes flap `wlan0` (down/up to
+set the MAC, and `svc wifi disable`/`enable` to restart a dead radio); a flap drops the kernel's
+default route, and Android does not restore it because it still holds the gateway in its
+LinkProperties. The frame keeps its address and DNS (the DNS servers sit on its own subnet, so they
+still answer) but can no longer route off that subnet, so it resolves the ImmichFrame server yet
+cannot reach it, and the watchdog then reboots in a loop a reboot never clears. Every `INTERVAL_S`
+(15 s) the guard checks `wlan0`: with an address but no default route, it reads the gateway Android
+learned from DHCP (`dumpsys connectivity`, then `dumpsys wifi`; never a hardcoded value) and adds it,
+reading the table back to confirm. It acts only when the default route is missing; a wrong one it
+leaves to Android. `DRY_RUN=1` logs "would add" instead; its limits are environment variables at the
+top of the script.
+
+It starts at boot from its own line in `/system/bin/install-recovery.sh`, after the settings guard's
+and before the boot fixes' `exec`, added the same way (the previous file in
+`/data/local/route-guard/install-recovery.sh.before-routeguard`):
+
+```
+/system/bin/sh /data/local/route-guard/route-guard.sh &  # default-route guard (k8s-homelab devices/picture-frame)
+```
+
+Start it by rebooting, as with the watchdog. Test the logic without a reboot by dropping the route
+and running one pass (`once` does a single reconcile and exits):
+
+```sh
+adb shell "ip route del default; sh /data/local/route-guard/route-guard.sh once; ip route | grep default"
+adb shell logcat -d | grep RouteGuard   # "restored via <gateway> dev wlan0"
 ```
 
 ## The power button as mute

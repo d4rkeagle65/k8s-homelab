@@ -315,8 +315,16 @@ Semaphore, with the first VM's reboot on 2026-10-22).
 - **ImmichFrame beside Immich** (2026-10-28): `kubernetes/prod/apps/immich/immichframe/`, videos
   with sound, private route only. Its two Key Vault variables are in `cluster-secrets` (#443).
   After the app's pull request merges, read back: the pod Ready, the init container's log says "seeded",
-  `/admin` asks for the password, and the slideshow plays a video. A frame on the IoT network
-  needs the firewall to let it reach the ingress address on 443; whether it can isn't checked.
+  `/admin` asks for the password, and the slideshow plays a video. A frame on the IoT network reaches
+  the ingress on 443 once it has a default route (confirmed on the living-room frame). **Open:** the
+  frame's Wi-Fi boot fixes drop that default route on a link flap and Android does not restore it, so
+  the frame kept its address and DNS but could not route off its subnet and the watchdog reboot-looped;
+  `devices/picture-frame/route-guard/` re-adds it and `frame-boot.conf` `KIOSK` now starts the native app
+  if the Home default is lost. Both start from `install-recovery.sh` but have not been seen to run from a
+  real cold boot on this frame - verify after the next reboot (route-guard logs tag `RouteGuard`). Pointing
+  `KIOSK` at the native app also stops the boot fixes starting Home HQ, whose TCP 8766 listener still
+  carried Home Assistant's `_mute`/`_reboot` (`devices/picture-frame/README.md`) - check those still work,
+  or accept they don't.
 - **The Wyze cameras in Home Assistant** (2026-10-30): the hallway v3 is on HACS' Wyze
   integration (SecKatie/ha-wyzeapi), through Wyze's cloud: video, the power (privacy), motion
   detection and notification switches, its siren a disabled entity (read back), on the Wyze
