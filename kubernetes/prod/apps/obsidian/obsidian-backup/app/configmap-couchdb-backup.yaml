@@ -1,71 +1,58 @@
-# The backup script the CronJob runs. File-level backup: tar the whole CouchDB data
-# directory (CouchDB 3.x keeps every database under shards/ plus _dbs.couch/_nodes.couch,
-# so the directory, not a single .couch file, is the unit). CouchDB's append-only format
-# makes a live copy restorable. The archive is uploaded to Garage and verified by size,
-# then archives older than RETENTION_DAYS are pruned (best-effort).
+# The backup script the CronJob runs (busybox sh + rclone). File-level backup: tar the whole
+# CouchDB data directory (CouchDB 3.x keeps every database under shards/ plus
+# _dbs.couch/_nodes.couch, so the directory, not a single .couch file, is the unit).
+# CouchDB's append-only format makes a live copy restorable. The archive is uploaded to Garage
+# (rclone remote "garage", configured from env in the CronJob) and read back to confirm its
+# size, then archives older than RETENTION_DAYS are pruned (best-effort).
 #
 # Every shell ${...} is written $${...} so Flux's postBuild substitution leaves it literal
-# (it de-escapes $$ to $); only real cluster-secrets/settings vars use a single $ (none here).
+# (it de-escapes $$ to $); the only real substituted var, GARAGE_S3_ENDPOINT, is in the CronJob.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: couchdb-backup-script
 data:
   backup.sh: |
-    #!/bin/bash
-    set -euo pipefail
+    #!/bin/sh
+    set -eu
 
     ts="$(date -u +%Y%m%dT%H%M%SZ)"
     name="obsidian-couchdb-$${ts}.tar.gz"
     archive="/work/$${name}"
-    key="$${S3_PREFIX}/$${name}"
-    dest="s3://$${S3_BUCKET}/$${key}"
+    dest="garage:$${S3_BUCKET}/$${S3_PREFIX}/$${name}"
 
     echo "[$(date -u +%FT%TZ)] archiving /data -> $${archive}"
-    # Append-only .couch files can grow mid-read; tolerate tar's "file changed" (rc 1),
-    # fail on anything worse (rc >= 2).
-    set +e
-    tar czf "$${archive}" --warning=no-file-changed -C /data .
-    rc=$?
-    set -e
-    if [ "$${rc}" -gt 1 ]; then
-      echo "ERROR: tar failed (rc=$${rc})" >&2
-      exit "$${rc}"
-    fi
+    # Append-only .couch files can change mid-read; busybox tar then exits non-zero. Don't
+    # abort on that -- the archive is validated below instead.
+    tar czf "$${archive}" -C /data . || echo "note: tar exited non-zero (a file likely changed mid-read)"
 
-    bytes="$(stat -c %s "$${archive}")"
+    # The real gate: the archive must be a readable tar.gz (catches truncation/corruption).
+    if ! tar tzf "$${archive}" >/dev/null 2>&1; then
+      echo "ERROR: archive is not a valid tar.gz" >&2
+      exit 1
+    fi
+    bytes="$(wc -c < "$${archive}")"
     echo "archive size: $${bytes} bytes"
     if [ "$${bytes}" -lt 1024 ]; then
-      echo "ERROR: archive is implausibly small ($${bytes} bytes), refusing to upload" >&2
+      echo "ERROR: archive implausibly small ($${bytes} bytes)" >&2
       exit 1
     fi
 
     echo "uploading -> $${dest}"
-    aws s3 cp "$${archive}" "$${dest}" --endpoint-url "$${AWS_ENDPOINT_URL}" --only-show-errors
+    rclone copyto "$${archive}" "$${dest}" --s3-no-check-bucket
 
-    # Verify it actually landed, at the expected size.
-    remote="$(aws s3api head-object --endpoint-url "$${AWS_ENDPOINT_URL}" \
-      --bucket "$${S3_BUCKET}" --key "$${key}" --query ContentLength --output text)"
+    # Read it back: confirm it landed at the expected size (rclone also verifies on write).
+    remote="$(rclone size "$${dest}" --json 2>/dev/null | grep -o '"bytes":[0-9]*' | grep -o '[0-9]*')"
+    echo "remote size: $${remote} bytes"
     if [ "$${remote}" != "$${bytes}" ]; then
-      echo "ERROR: uploaded size $${remote} != local $${bytes}" >&2
+      echo "ERROR: remote size $${remote} != local $${bytes}" >&2
       exit 1
     fi
-    echo "verified upload: $${remote} bytes"
+    echo "verified upload"
 
-    # Retention: delete archives older than RETENTION_DAYS (best-effort; never fails the run
-    # once the upload above is verified). Timestamps sort lexicographically, so string
-    # comparison is a date comparison.
-    cutoff="$(date -u -d "-$${RETENTION_DAYS} days" +%Y%m%dT%H%M%SZ)"
-    echo "pruning archives older than $${cutoff}"
-    old="$(aws s3 ls "s3://$${S3_BUCKET}/$${S3_PREFIX}/" --endpoint-url "$${AWS_ENDPOINT_URL}" \
-      | awk '{print $4}' | grep '^obsidian-couchdb-' || true)"
-    for k in $${old}; do
-      kts="$${k#obsidian-couchdb-}"; kts="$${kts%.tar.gz}"
-      if [[ "$${kts}" < "$${cutoff}" ]]; then
-        echo "  deleting $${k}"
-        aws s3 rm "s3://$${S3_BUCKET}/$${S3_PREFIX}/$${k}" --endpoint-url "$${AWS_ENDPOINT_URL}" --only-show-errors || true
-      fi
-    done
+    # Retention (best-effort): drop archives older than RETENTION_DAYS. Never fails the run
+    # once the upload above is verified.
+    rclone delete "garage:$${S3_BUCKET}/$${S3_PREFIX}/" --min-age "$${RETENTION_DAYS}d" --include 'obsidian-couchdb-*.tar.gz' || true
 
     rm -f "$${archive}"
     echo "[$(date -u +%FT%TZ)] backup complete: $${dest}"
