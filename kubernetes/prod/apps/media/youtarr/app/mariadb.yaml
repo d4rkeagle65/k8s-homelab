@@ -8,7 +8,7 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  image: docker.io/library/mariadb:11.8.9
+  image: docker.io/library/mariadb:11.8.10
   rootPasswordSecretKeyRef:
     name: youtarr
     key: db-root-password
