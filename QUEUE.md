@@ -328,9 +328,10 @@ Semaphore, with the first VM's reboot on 2026-10-22).
 - **Picture-frame screen schedule** (2026-12-20): `devices/picture-frame/screen-schedule/` blanks the
   panel 20:00-07:00 local by writing the Allwinner backlight level (`/sys/class/disp/disp/attr/lcdbl`),
   not by sleeping - this board can't be woken once asleep (power key is mute, touch doesn't wake it,
-  Wi-Fi drops; only a power cycle recovers it). Starts from `install-recovery.sh`. Verify it blanks and
-  restores across a cold boot (logcat tag `ScreenSchedule`); the day-restore level defaults to `ON_LEVEL`
-  (11) if `$D/day-level` is empty - sanity-check that's not too dim in daylight.
+  Wi-Fi drops; only a power cycle recovers it). Cold-boot blanking confirmed (starts from
+  `install-recovery.sh`, device stays `Awake`); it captured the live day level (197) into `$D/day-level`,
+  so 07:00 restores to that, not the `ON_LEVEL` default. Left: confirm the first 07:00 restore actually
+  fires (logcat tag `ScreenSchedule`).
 - **The Wyze cameras in Home Assistant** (2026-10-30): the hallway v3 is on HACS' Wyze
   integration (SecKatie/ha-wyzeapi), through Wyze's cloud: video, the power (privacy), motion
   detection and notification switches, its siren a disabled entity (read back), on the Wyze
