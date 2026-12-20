@@ -1,0 +1,98 @@
+# Nightly file-level backup of the Obsidian CouchDB to Garage.
+#
+# Mounts the CouchDB data PVC read-only and tars it (see configmap-couchdb-backup.yaml).
+# The PVC is ReadWriteOnce, so this pod must land on the same node as the CouchDB pod to
+# mount it alongside the server -- the podAffinity below pins it there. aws-cli is
+# amazonlinux-based, so it carries tar/gzip/bash/coreutils for the script.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: couchdb-backup
+spec:
+  schedule: "15 3 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: couchdb-backup
+        spec:
+          restartPolicy: Never
+          priorityClassName: homelab-important
+          securityContext:
+            # CouchDB's data files are owned by the server's uid; read them as root.
+            runAsUser: 0
+            runAsGroup: 0
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+              - labelSelector:
+                  matchLabels:
+                    app: couchdb
+                    release: obsidian
+                topologyKey: kubernetes.io/hostname
+          containers:
+          - name: backup
+            image: amazon/aws-cli:2.44.5
+            command: ["/bin/bash", "/scripts/backup.sh"]
+            env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: couchdb-backup-s3
+                  key: ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: couchdb-backup-s3
+                  key: ACCESS_SECRET_KEY
+            - name: AWS_ENDPOINT_URL
+              value: ${GARAGE_S3_ENDPOINT}
+            # Garage signs for its own region name; boto3 checksum quirks as in the
+            # CNPG ObjectStores (babybuddy-backup/app/objectstore.yaml).
+            - name: AWS_DEFAULT_REGION
+              value: garage
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: when_required
+            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+              value: when_required
+            - name: S3_BUCKET
+              value: cnpg-backups
+            - name: S3_PREFIX
+              value: obsidian
+            - name: RETENTION_DAYS
+              value: "30"
+            volumeMounts:
+            - name: couchdb-data
+              mountPath: /data
+              readOnly: true
+            - name: script
+              mountPath: /scripts
+            - name: work
+              mountPath: /work
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                cpu: 1000m
+                memory: 512Mi
+          volumes:
+          - name: couchdb-data
+            persistentVolumeClaim:
+              claimName: database-storage-obsidian-couchdb-0
+              readOnly: true
+          - name: script
+            configMap:
+              name: couchdb-backup-script
+              defaultMode: 0755
+          - name: work
+            emptyDir:
+              sizeLimit: 2Gi
