@@ -2,8 +2,8 @@
 #
 # Mounts the CouchDB data PVC read-only and tars it (see configmap-couchdb-backup.yaml).
 # The PVC is ReadWriteOnce, so this pod must land on the same node as the CouchDB pod to
-# mount it alongside the server -- the podAffinity below pins it there. aws-cli is
-# amazonlinux-based, so it carries tar/gzip/bash/coreutils for the script.
+# mount it alongside the server -- the podAffinity below pins it there. The rclone image is
+# Alpine/busybox, so it carries tar/gzip/sh plus rclone for the Garage (S3) upload.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -40,29 +40,29 @@ spec:
                 topologyKey: kubernetes.io/hostname
           containers:
           - name: backup
-            image: amazon/aws-cli:2.44.5
-            command: ["/bin/bash", "/scripts/backup.sh"]
+            image: rclone/rclone:1.76.1
+            command: ["/bin/sh", "/scripts/backup.sh"]
             env:
-            - name: AWS_ACCESS_KEY_ID
+            # rclone S3 remote "garage", configured entirely from env.
+            - name: RCLONE_CONFIG_GARAGE_TYPE
+              value: s3
+            - name: RCLONE_CONFIG_GARAGE_PROVIDER
+              value: Other
+            - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:
                   name: couchdb-backup-s3
                   key: ACCESS_KEY_ID
-            - name: AWS_SECRET_ACCESS_KEY
+            - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
                   name: couchdb-backup-s3
                   key: ACCESS_SECRET_KEY
-            - name: AWS_ENDPOINT_URL
+            - name: RCLONE_CONFIG_GARAGE_ENDPOINT
               value: ${GARAGE_S3_ENDPOINT}
-            # Garage signs for its own region name; boto3 checksum quirks as in the
-            # CNPG ObjectStores (babybuddy-backup/app/objectstore.yaml).
-            - name: AWS_DEFAULT_REGION
+            # Garage signs for its own region name (s3_region in its config).
+            - name: RCLONE_CONFIG_GARAGE_REGION
               value: garage
-            - name: AWS_REQUEST_CHECKSUM_CALCULATION
-              value: when_required
-            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
-              value: when_required
             - name: S3_BUCKET
               value: cnpg-backups
             - name: S3_PREFIX
