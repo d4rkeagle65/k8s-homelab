@@ -31,10 +31,11 @@ fi
 
 note "started (port $PORT)"
 while true; do
-    # -L re-listens per connection and runs the handler with the socket as its stdio. The port must
-    # come BEFORE -L: -L takes the rest of the line as the command to run. This loop only restarts nc
-    # if it exits. Bind all interfaces so Home Assistant reaches it on the frame's Wi-Fi address.
-    nc -s 0.0.0.0 -p "$PORT" -L /system/bin/sh "$D/handler.sh"
+    # Use toybox's nc explicitly: the firmware also has a BSD nc (first on PATH at boot) that rejects
+    # -L. -L re-listens per connection and runs the handler with the socket as its stdio; the port
+    # must come BEFORE -L, which takes the rest of the line as the command. Bind all interfaces so
+    # Home Assistant reaches it on the frame's Wi-Fi address. This loop only restarts nc if it exits.
+    /system/bin/toybox nc -s 0.0.0.0 -p "$PORT" -L /system/bin/sh "$D/handler.sh"
     note "nc exited; restarting in 2s"
     sleep 2
 done
