@@ -316,15 +316,21 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   with sound, private route only. Its two Key Vault variables are in `cluster-secrets` (#443).
   After the app's pull request merges, read back: the pod Ready, the init container's log says "seeded",
   `/admin` asks for the password, and the slideshow plays a video. A frame on the IoT network reaches
-  the ingress on 443 once it has a default route (confirmed on the living-room frame). **Open:** the
-  frame's Wi-Fi boot fixes drop that default route on a link flap and Android does not restore it, so
-  the frame kept its address and DNS but could not route off its subnet and the watchdog reboot-looped;
-  `devices/picture-frame/route-guard/` re-adds it and `frame-boot.conf` `KIOSK` now starts the native app
-  if the Home default is lost. Both start from `install-recovery.sh` but have not been seen to run from a
-  real cold boot on this frame - verify after the next reboot (route-guard logs tag `RouteGuard`). Pointing
-  `KIOSK` at the native app also stops the boot fixes starting Home HQ, whose TCP 8766 listener still
-  carried Home Assistant's `_mute`/`_reboot` (`devices/picture-frame/README.md`) - check those still work,
-  or accept they don't.
+  the ingress on 443 once it has a default route. The frame's Wi-Fi boot fixes drop that default route
+  on a link flap and Android does not restore it, so the frame kept its address and DNS but could not
+  route off its subnet and the watchdog reboot-looped; `devices/picture-frame/route-guard/` re-adds it
+  and `frame-boot.conf` `KIOSK` now starts the native app if the Home default is lost. Both confirmed
+  from a real cold boot (route-guard restored the route, `KIOSK` brought up the native app).
+  **Open:** pointing `KIOSK` at the native app stopped the boot fixes starting Home HQ, so Home HQ no
+  longer runs and nothing listens on TCP 8766 (confirmed) - Home Assistant's `_mute`/`_reboot` are dead.
+  Decide: restore them (run that listener from something always-on, e.g. add the commands to a boot
+  component) or drop the scripts.
+- **Picture-frame screen schedule** (2026-12-20): `devices/picture-frame/screen-schedule/` blanks the
+  panel 20:00-07:00 local by writing the Allwinner backlight level (`/sys/class/disp/disp/attr/lcdbl`),
+  not by sleeping - this board can't be woken once asleep (power key is mute, touch doesn't wake it,
+  Wi-Fi drops; only a power cycle recovers it). Starts from `install-recovery.sh`. Verify it blanks and
+  restores across a cold boot (logcat tag `ScreenSchedule`); the day-restore level defaults to `ON_LEVEL`
+  (11) if `$D/day-level` is empty - sanity-check that's not too dim in daylight.
 - **The Wyze cameras in Home Assistant** (2026-10-30): the hallway v3 is on HACS' Wyze
   integration (SecKatie/ha-wyzeapi), through Wyze's cloud: video, the power (privacy), motion
   detection and notification switches, its siren a disabled entity (read back), on the Wyze

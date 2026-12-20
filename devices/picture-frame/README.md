@@ -38,6 +38,7 @@ is not yet written down here - only its effect on what runs is reflected below.
 | Watchdog | `watchdog/watchdog.sh`, started at boot: reboots the frame when the kiosk app (the native ImmichFrame app, per `watchdog/package`) is dead or stuck (below). |
 | Settings guard | `settings-guard/settings-guard.sh`, started at boot: when the native app's settings screen opens (a stray up/down swipe), sends BACK to return to the slideshow (below). |
 | Route guard | `route-guard/route-guard.sh`, started at boot: re-adds the IPv4 default route when a Wi-Fi link flap from the boot fixes drops it, so the frame can still route off its own subnet to the server (below). |
+| Screen schedule | `screen-schedule/screen-schedule.sh`, started at boot: blanks the panel backlight overnight (20:00-07:00 local) and restores it in the morning, without sleeping Android (below). |
 | Home Assistant | **Partly working.** Scripts `picture_frame_next`, `_back`, `_pause`, `_mute` and `_reboot` POST to Home HQ's TCP 8766 listener (below), which still runs: `_mute` and `_reboot` (global) work, but `_next`/`_back`/`_pause` key Home HQ's hidden WebView, not the native app in front, so they don't change the slideshow. `ha_iot_setup.py` doesn't add it: Home Assistant's ADB library gets one connection from this firmware's adbd, which then stops answering anyone. |
 
 ## Setting it up again
@@ -87,6 +88,7 @@ adb connect <frame-address>:5555
 9. **SSH** (below).
 10. **The watchdog** (below).
 11. **The route guard** (below).
+12. **The screen schedule** (below).
 
 Check the result:
 
@@ -259,6 +261,39 @@ and running one pass (`once` does a single reconcile and exits):
 ```sh
 adb shell "ip route del default; sh /data/local/route-guard/route-guard.sh once; ip route | grep default"
 adb shell logcat -d | grep RouteGuard   # "restored via <gateway> dev wlan0"
+```
+
+## The screen schedule
+
+`screen-schedule/screen-schedule.sh` (in `/data/local/screen-schedule/`, mode 700) blanks the panel
+overnight and restores it in the morning **without sleeping Android**. A real sleep is unusable on this
+board: once asleep the power key (remapped to mute) and touch do not wake it and Wi-Fi drops, so
+nothing - not adb, not a local timer - can wake it, and only a power cycle recovers it. Instead the
+guard writes the Allwinner backlight level directly, `/sys/class/disp/disp/attr/lcdbl` (0 dark, a
+positive value lit); the device stays `Awake`, so the network, the other boot components, the watchdog
+(which still sees the app in front and does not reboot) and this loop keep running, and morning is
+instant.
+
+`OFF_HOUR`..`ON_HOUR` (local time; the frame runs `America/New_York`, kept by `frame-timesync`) is the
+dark window, default 20:00-07:00. In it the backlight is forced to 0 every `INTERVAL_S`; the level seen
+just before dark is saved to `$D/day-level` and restored at `ON_HOUR` (or `ON_LEVEL` if none is saved).
+In the lit window it only un-blanks a screen left dark and otherwise leaves Android's brightness alone.
+The hours and levels are environment variables at the top of the script.
+
+It starts at boot from its own line in `/system/bin/install-recovery.sh`, after the route guard's and
+before the boot fixes' `exec`, added the same way (the previous file in
+`/data/local/screen-schedule/install-recovery.sh.before-screen`):
+
+```
+/system/bin/sh /data/local/screen-schedule/screen-schedule.sh &  # screen schedule (k8s-homelab devices/picture-frame)
+```
+
+Start it by rebooting, as with the watchdog (a copy started from an `adb shell` does not reliably
+outlive the session, and if it dies mid-dark-window the panel is left blank). Confirm it:
+
+```sh
+adb shell logcat -d | grep ScreenSchedule           # "started ...", then "dark window ..." / "lit window ..."
+adb shell cat /sys/class/disp/disp/attr/lcdbl        # 0 overnight, the day level during the day
 ```
 
 ## The power button as mute
