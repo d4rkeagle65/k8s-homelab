@@ -73,7 +73,7 @@ RUN --mount=type=cache,target=/dl,sharing=locked \
 
 # helm
 # renovate: datasource=github-releases depName=helm/helm
-ARG HELM_VERSION=4.3.1
+ARG HELM_VERSION=4.3.3
 RUN --mount=type=cache,target=/dl,sharing=locked \
     arch="$(dpkg --print-architecture)" && cd /dl && \
     f="helm-v${HELM_VERSION}-linux-${arch}.tar.gz" && \
