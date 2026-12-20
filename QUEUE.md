@@ -314,17 +314,13 @@ Semaphore, with the first VM's reboot on 2026-10-22).
     is a floating `:2` tag (no pinned `x.y.z`), so Renovate can't track it.
 - **ImmichFrame beside Immich** (2026-10-28): `kubernetes/prod/apps/immich/immichframe/`, videos
   with sound, private route only. Its two Key Vault variables are in `cluster-secrets` (#443).
-  After the app's pull request merges, read back: the pod Ready, the init container's log says "seeded",
-  `/admin` asks for the password, and the slideshow plays a video. A frame on the IoT network reaches
-  the ingress on 443 once it has a default route. The frame's Wi-Fi boot fixes drop that default route
-  on a link flap and Android does not restore it, so the frame kept its address and DNS but could not
-  route off its subnet and the watchdog reboot-looped; `devices/picture-frame/route-guard/` re-adds it
-  and `frame-boot.conf` `KIOSK` now starts the native app if the Home default is lost. Both confirmed
-  from a real cold boot (route-guard restored the route, `KIOSK` brought up the native app).
-  **Open:** pointing `KIOSK` at the native app stopped the boot fixes starting Home HQ, so Home HQ no
-  longer runs and nothing listens on TCP 8766 (confirmed) - Home Assistant's `_mute`/`_reboot` are dead.
-  Decide: restore them (run that listener from something always-on, e.g. add the commands to a boot
-  component) or drop the scripts.
+  The frame's networking, Home-default fallback and overnight blanking are handled by the boot
+  components in `devices/picture-frame/`; Home Assistant's `:8766` commands are answered by
+  `command-listener/` (Home HQ no longer runs); the slideshow interval is 15s (live via
+  `/api/Admin/Settings`, and the `Settings.yml` seed for a rebuild). **Open:** verify from Home
+  Assistant that `picture_frame_next`/`_back`/`_pause`/`_mute`/`_reboot` each act on the slideshow -
+  `next`/`back` are gesture swipes and `pause` a best-effort centre tap, none visually confirmed yet
+  (the panel was in its overnight-off window during setup).
 - **Picture-frame screen schedule** (2026-12-20): `devices/picture-frame/screen-schedule/` blanks the
   panel 20:00-07:00 local by writing the Allwinner backlight level (`/sys/class/disp/disp/attr/lcdbl`),
   not by sleeping - this board can't be woken once asleep (power key is mute, touch doesn't wake it,

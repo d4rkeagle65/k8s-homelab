@@ -4,6 +4,8 @@
 # init container copies this in only while no database exists, so editing it here
 # changes nothing on a running frame. Only what differs from ImmichFrame's defaults.
 General:
+  # Seconds each image shows before advancing (ImmichFrame's default is 45).
+  Interval: 15
   # Videos play with their sound. A browser only plays sound it is allowed to
   # autoplay: a kiosk browser or the frame's app must allow it.
   PlayAudio: true

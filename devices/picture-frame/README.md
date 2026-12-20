@@ -17,12 +17,11 @@ not Home HQ. The watchdog, the settings guard and the route guard all act on the
 binds a local port at launch and does not free it when its activity is only recreated, so launching it while a
 stale instance is still alive throws `EADDRINUSE`: `am force-stop com.immichframe.immichframe` first, then start it.
 
-**Home Assistant control is partly broken.** The `picture_frame_*` scripts POST to Home HQ's command
-listener on TCP 8766, which is still running (Home HQ lingers in the background, listening on IPv6), so
-`mute` and `reboot` - global actions - still work. But `next`/`back`/`pause` send key presses to Home HQ's
-own now-hidden WebView, not the native app in front, so those three no longer change the slideshow;
-restoring full control is open work. The native-app install itself (sideloading the APK, setting it as Home)
-is not yet written down here - only its effect on what runs is reflected below.
+**Home Assistant control works through the command listener.** The `picture_frame_*` scripts POST to
+TCP 8766, now answered by `command-listener/` (below), not Home HQ, which no longer runs. It acts on
+the native app in front, so all five - `next`, `back`, `pause`, `mute`, `reboot` - take effect
+(`next`/`back` are the app's left/right swipes, `pause` a centre tap). The native-app install itself
+(sideloading the APK) is not written down here - only its effect on what runs is reflected below.
 
 ## How it is set up
 
@@ -39,7 +38,8 @@ is not yet written down here - only its effect on what runs is reflected below.
 | Settings guard | `settings-guard/settings-guard.sh`, started at boot: when the native app's settings screen opens (a stray up/down swipe), sends BACK to return to the slideshow (below). |
 | Route guard | `route-guard/route-guard.sh`, started at boot: re-adds the IPv4 default route when a Wi-Fi link flap from the boot fixes drops it, so the frame can still route off its own subnet to the server (below). |
 | Screen schedule | `screen-schedule/screen-schedule.sh`, started at boot: blanks the panel backlight overnight (20:00-07:00 local) and restores it in the morning, without sleeping Android (below). |
-| Home Assistant | **Partly working.** Scripts `picture_frame_next`, `_back`, `_pause`, `_mute` and `_reboot` POST to Home HQ's TCP 8766 listener (below), which still runs: `_mute` and `_reboot` (global) work, but `_next`/`_back`/`_pause` key Home HQ's hidden WebView, not the native app in front, so they don't change the slideshow. `ha_iot_setup.py` doesn't add it: Home Assistant's ADB library gets one connection from this firmware's adbd, which then stops answering anyone. |
+| Command listener | `command-listener/command-listener.sh`, started at boot: answers Home Assistant's `POST :8766/<cmd>` (token-checked) and acts on the native app - `next`/`back`/`pause`/`mute`/`reboot` (below). Replaced Home HQ's listener. |
+| Home Assistant | **Working** via the command listener above. Scripts `picture_frame_next`, `_back`, `_pause`, `_mute`, `_reboot` POST to TCP 8766. `ha_iot_setup.py` doesn't add the frame as an ADB device: Home Assistant's ADB library gets one connection from this firmware's adbd, which then stops answering anyone. |
 
 ## Setting it up again
 
@@ -89,6 +89,7 @@ adb connect <frame-address>:5555
 10. **The watchdog** (below).
 11. **The route guard** (below).
 12. **The screen schedule** (below).
+13. **The command listener** (below).
 
 Check the result:
 
@@ -294,6 +295,46 @@ outlive the session, and if it dies mid-dark-window the panel is left blank). Co
 ```sh
 adb shell logcat -d | grep ScreenSchedule           # "started ...", then "dark window ..." / "lit window ..."
 adb shell cat /sys/class/disp/disp/attr/lcdbl        # 0 overnight, the day level during the day
+```
+
+## The Home Assistant command listener
+
+`command-listener/command-listener.sh` (in `/data/local/command-listener/`, mode 700) answers Home
+Assistant's frame commands on TCP 8766 (`homeassistant` `configuration.yaml`: `POST :8766/<cmd>` with
+header `X-Token`). Home HQ used to do this; it no longer runs (the native app is what's in front), so
+this replaces it and acts on the native app directly, so `next`/`back`/`pause` work on the slideshow
+rather than a hidden WebView. It listens with toybox `nc` in server mode (`nc -L` runs `handler.sh`
+per connection, stdin/stdout being the socket); `handler.sh` reads the request, checks `X-Token`, and
+maps the path to an action: `next`/`back` are the app's left/right swipes, `pause` a centre tap (the
+app has no documented pause key - best effort), `mute` toggles media volume (`keyevent 164`), `reboot`
+reboots. Unknown path → 404, bad or missing token → 401.
+
+The token is `/data/local/command-listener/token` (mode 600), the same value Home Assistant sends
+(`PICTURE_FRAME_COMMAND_TOKEN`); it is **never in git** - write it from the cluster Secret, from a pod
+on a worker (the firewall lets only the workers reach 8766):
+
+```sh
+adb shell "mkdir -p /data/local/command-listener && chmod 700 /data/local/command-listener"
+adb push command-listener.sh handler.sh /data/local/command-listener/
+adb shell "chmod 700 /data/local/command-listener/*.sh"
+kubectl get secret picture-frame -n homeassistant -o jsonpath='{.data.command-token}' | base64 -d \
+  | adb shell "cat > /data/local/command-listener/token && chmod 600 /data/local/command-listener/token"
+```
+
+It starts at boot from its own line in `/system/bin/install-recovery.sh`, after the screen schedule's
+and before the boot fixes' `exec`, added the same way (the previous file in
+`/data/local/command-listener/install-recovery.sh.before-cmd`):
+
+```
+/system/bin/sh /data/local/command-listener/command-listener.sh &  # HA command listener (k8s-homelab devices/picture-frame)
+```
+
+Start it by rebooting, as with the watchdog. Test from a worker pod (replace `<token>`; a wrong token
+must give 401):
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "X-Token: <token>" http://<frame-address>:8766/mute   # 200
+adb shell logcat -d | grep CommandListener                                                                 # "ran /mute"
 ```
 
 ## The power button as mute
