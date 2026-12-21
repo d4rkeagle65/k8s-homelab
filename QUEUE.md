@@ -131,20 +131,16 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   read-only indefinitely is the real gap); `26.10.2` is available (rate-limited on the Renovate
   Dependency Dashboard #3) but its replication fixes are mostly MaxScale-specific and don't
   clearly cover this, so take it as hygiene, not the fix.
-- **Traefik dashboard exposed on the LAN** (#676, merged 2026-12-21):
-  `ingressRoute.dashboard` in `kubernetes/prod/system/traefik/traefik/app/helmrelease.yaml`
-  turns on the read-only Traefik dashboard/API at `traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}`
-  on websecure, behind the `private-networks` Middleware (LAN/pods/tailnet only, never the
-  internet - no tunnel Ingress). TLS from `certificate-dashboard.yaml` (a hand-requested cert,
-  since cert-manager's ingress-shim doesn't act on IngressRoutes). Left, the owner's:
-  - **Add the DNS record by hand** - `traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}` -> `INGRESS_IP`
-    in NetBox DNS (netbox-dns-sync copies it to the Pi-holes). ExternalDNS reads Ingresses and
-    Services, not IngressRoutes, so it won't make this one.
-  - Read back after merge: the `traefik-dashboard-tls` cert issues (DNS-01), the dashboard loads
-    over HTTPS from a LAN/tailnet client, and a non-private source is refused.
-  - Optional follow-up: gate it with Authentik SSO instead of by network - add the `authentik`
-    Middleware to the IngressRoute and an Authentik proxy provider for the host (a blueprint),
-    built and checked live.
+- **Traefik dashboard - optional: gate with Authentik SSO instead of by network** (dashboard
+  live since #676: read-only, `ingressRoute.dashboard` in
+  `kubernetes/prod/system/traefik/traefik/app/helmrelease.yaml`, LAN/pods/tailnet-only via the
+  `private-networks` Middleware, never the internet. The `traefik${SUBDOMAIN_SUFFIX}` A record
+  was hand-made in NetBox DNS's `_default_` view - description NOT `external-dns`, so the
+  upsert-only webhook leaves it; verified resolving + HTTPS 200 from a private client, the cert
+  Ready). To swap the network gate for SSO: add the `authentik` Middleware to
+  `ingressRoute.dashboard` and create an Authentik proxy provider for the host (a blueprint),
+  built and checked live. Only do this if per-user SSO on it is wanted; the network gate already
+  keeps it off the internet.
 - **Nextcloud first login and OIDC verification** (`kubernetes/prod/apps/nextcloud/`, PR #634):
   `nextcloud:35.0.3-apache` + CloudNativePG (`nextcloud-db`) + a dedicated Redis, LAN/VPN-only,
   local admin plus Authentik OIDC via `user_oidc` (blueprint `nextcloud.yaml` in
