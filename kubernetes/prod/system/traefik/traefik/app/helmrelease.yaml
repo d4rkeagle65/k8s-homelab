@@ -91,6 +91,33 @@ spec:
       enabled: true
       isDefaultClass: false
       name: traefik
+    # The Traefik dashboard and API (read-only in v3), at
+    # traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}. The chart ships this disabled on
+    # the internal `traefik` entry point; turned on here on websecure, behind the
+    # private-networks Middleware (below), so only the LAN, the cluster pods and
+    # the tailnet reach it. It is never on the internet: it has no
+    # cloudflare-tunnel Ingress, and the tunnel can't reach websecure (port 80
+    # only, see kubernetes/CLAUDE.md). TLS terminates with the cert from
+    # certificate-dashboard.yaml - cert-manager's ingress-shim issues only for
+    # native Ingresses, so an IngressRoute's cert is requested by hand there.
+    # ExternalDNS reads Ingresses and Services, not IngressRoutes, so this host's
+    # DNS record is added in NetBox DNS by hand (QUEUE.md). To gate it with SSO
+    # instead of by network, add the `authentik` Middleware here too and an
+    # Authentik proxy provider for this host (a blueprint, checked live).
+    ingressRoute:
+      dashboard:
+        enabled: true
+        entryPoints:
+        - websecure
+        matchRule: "Host(`traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}`)"
+        services:
+        - name: api@internal
+          kind: TraefikService
+        middlewares:
+        - name: private-networks
+          namespace: traefik
+        tls:
+          secretName: traefik-dashboard-tls
     # aliasHeadersStrategy: delete drops request headers whose names alias
     # another's (X_Auth_User for X-Auth-User). Python/PHP apps read both as one
     # variable, so a client could otherwise spoof the X-authentik-* headers the

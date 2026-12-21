@@ -1,0 +1,19 @@
+# TLS for the Traefik dashboard IngressRoute (helmrelease.yaml,
+# ingressRoute.dashboard), which terminates TLS on websecure with this secret.
+# cert-manager's ingress-shim issues only for native Ingresses, so the
+# IngressRoute's certificate is requested here by hand. cloudflare-letsencrypt
+# is a DNS-01 ClusterIssuer, so it issues even though the host is private.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: traefik-dashboard-tls
+  namespace: traefik
+spec:
+  dnsNames:
+  - traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}
+  issuerRef:
+    kind: ClusterIssuer
+    name: cloudflare-letsencrypt
+  privateKey:
+    rotationPolicy: Always
+  secretName: traefik-dashboard-tls
