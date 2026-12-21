@@ -131,7 +131,7 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   read-only indefinitely is the real gap); `26.10.2` is available (rate-limited on the Renovate
   Dependency Dashboard #3) but its replication fixes are mostly MaxScale-specific and don't
   clearly cover this, so take it as hygiene, not the fix.
-- **Traefik dashboard exposed on the LAN** (2026-12-21, this PR):
+- **Traefik dashboard exposed on the LAN** (#676, merged 2026-12-21):
   `ingressRoute.dashboard` in `kubernetes/prod/system/traefik/traefik/app/helmrelease.yaml`
   turns on the read-only Traefik dashboard/API at `traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}`
   on websecure, behind the `private-networks` Middleware (LAN/pods/tailnet only, never the
