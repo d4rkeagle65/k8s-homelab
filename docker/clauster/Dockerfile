@@ -18,7 +18,7 @@ FROM debian:trixie-slim
 # Claude Code's release channel: stable (about a week old) or latest.
 ARG CLAUDE_CODE_CHANNEL=stable
 # renovate: datasource=pypi depName=clauster
-ARG CLAUSTER_VERSION=1.7.0
+ARG CLAUSTER_VERSION=1.8.1
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Base tools + Claude Code and the GitHub CLI from their signed apt repos (the
