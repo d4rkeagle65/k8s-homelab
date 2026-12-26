@@ -529,6 +529,17 @@ Semaphore, with the first VM's reboot on 2026-10-22).
 
 ## Cleanup
 
+- **Traefik dashboard teardown leftovers** (#677, reverts #676): the dashboard is removed
+  (NetBox DNS record already deleted; the `traefik-dashboard` IngressRoute and
+  `traefik-dashboard-tls` Certificate are pruned by Flux on merge). Two residuals, the owner's:
+  - **Remove the Pi-hole host line** for `traefik${SUBDOMAIN_SUFFIX}.${BASE_DOMAIN}`:
+    `netbox-dns-sync` is upsert-only (`SYNC_DELETE` false,
+    `docker/netbox/dns-sync/netbox_pihole_sync.py`), so deleting the NetBox record did not
+    remove the copy it already wrote to the Pi-holes, and the name still resolves. Delete it in
+    Pi-hole 1's Local DNS (nebula-sync copies 1 -> 2; verify 2); the sync won't re-add it.
+  - **Delete the orphaned `traefik-dashboard-tls` Secret** in `traefik` after merge: cert-manager
+    doesn't own-ref it, so pruning the Certificate leaves the Secret (`kubectl delete secret
+    traefik-dashboard-tls -n traefik`).
 - **`docker/kea/tools/import_leases.py` reads its files in the locale's encoding**
   (`read_text()` with no `encoding=`, for the credentials file and the leases list): on Windows
   a non-ASCII byte in either reads wrong. One argument each; left for the next change to
