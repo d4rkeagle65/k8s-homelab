@@ -13,6 +13,15 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
 
 ## Waiting on the owner
 
+- **Bring up the Scanopy network-mapper stack** (`docker/scanopy/`, a privileged host-network
+  scanner on VM2): add Key Vault `SCANOPY-POSTGRES-PASSWORD`, create the Dockhand Git stack for
+  `docker/scanopy/` and Populate its `.env`, deploy, then register the first UI user and set
+  `SCANOPY_DISABLE_REGISTRATION=true`. In the UI add scan targets + SNMP credentials (not in
+  git). The Flux route `external-services/scanopy.yaml` serves `scanopy.${BASE_DOMAIN}` privately
+  and applies on merge; until the stack is up it 502s. Left after a first look: turn the stack's
+  webhook on in Dockhand and add its Provider/Alert under `dockhand-webhooks/` (needs the stack
+  ID), and, for full L2 beyond VM2's own subnets, run a daemon on each other VLAN
+  (`docker/scanopy/README.md`). Optional: OIDC SSO against Authentik instead of the built-in login.
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
   `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`, or `SEMAPHORE_URL`
   and `SEMAPHORE_TOKEN`. Clauster has them in `.creds/` (`.semaphore-url`, `.semaphore-token`);
