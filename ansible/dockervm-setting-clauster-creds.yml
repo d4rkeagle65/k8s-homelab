@@ -1,0 +1,242 @@
+# Clauster's session credentials on the second Docker VM, from Key Vault. The
+# bridges Clauster spawns do this repo's work, and need the tokens and endpoints
+# that live only in the host's .creds folder (.creds/README.md): they are
+# gitignored, so a fresh checkout has none. This reads each one from Key Vault
+# and writes it into the checkout's .creds folder, so the owner can rotate a
+# credential by changing its Key Vault secret and re-running this, rather than
+# editing files on the VM by hand.
+#
+# Where the files go: the Clauster stack bind-mounts /opt/clauster/projects into
+# the container as /projects (docker/clauster/compose.yaml), and a bridge's
+# checkout is /projects/k8s-homelab there, so on the VM it is
+# /opt/clauster/projects/k8s-homelab (override with clauster_creds_root). The
+# files are written owned as that checkout is, read from it with stat, so the
+# container's user (uid 1000) can read them as it already reads the checkout;
+# nothing here is hardcoded to a uid. The checkout must exist first (the repo is
+# public, so a bridge can clone it with no credentials); the run stops with a
+# clear message if it doesn't.
+#
+# The seventeen credentials and their Key Vault secrets are clauster_creds_files
+# below; the names are the file's, uppercased with '.' and '-' as '-' and the
+# prefix CLAUSTER-CREDS- (QUEUE.md lists the az commands to create them). A
+# *-url or *-api file holds an endpoint, a token file a secret; Key Vault holds
+# each value verbatim (raw, not base64), and it is written back verbatim.
+#
+# Inputs:
+#   target_hosts (survey, target "Variable"): the one docker_vm host to write to
+#                (required, exactly one -- these are credentials; naming two would
+#                write them to the wrong VM).
+#   The "Key Vault Sync" variable group (environment variables, secret), the same
+#   one "Sync: Key Vault -> Semaphore (script)" uses, read on Semaphore itself:
+#     AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET  (semaphore-keyvault-reader,
+#        "Key Vault Secrets User" on the vault -- read is all this needs)
+#     AZURE_KEYVAULT_URL   https://<vault>.vault.azure.net
+#
+# Every value travels with no_log and is written at mode 0600; the run reports
+# only names and HTTP status, never a value. A read that fails is not an empty
+# value: if Key Vault doesn't return every secret, nothing is written and the run
+# fails naming the ones it couldn't read. Each file is read back (stat) after
+# writing and asserted present at 0600.
+#
+# In check mode (--check) it reads Key Vault and reports which files would change,
+# and writes nothing.
+
+- ansible.builtin.import_playbook: _select-hosts.yml
+  vars:
+    select_from: docker_vm
+    select_required: true
+    select_one: true
+
+- name: Read Clauster's credentials from Key Vault
+  hosts: semaphore
+  gather_facts: false
+  vars:
+    clauster_creds_files: &creds_files
+      - {file: .git-credentials, secret: CLAUSTER-CREDS-GIT-CREDENTIALS}
+      - {file: .kube-config, secret: CLAUSTER-CREDS-KUBE-CONFIG}
+      - {file: .ha-token, secret: CLAUSTER-CREDS-HA-TOKEN}
+      - {file: .ha-url, secret: CLAUSTER-CREDS-HA-URL}
+      - {file: .ha-iot-areas.json, secret: CLAUSTER-CREDS-HA-IOT-AREAS-JSON}
+      - {file: .semaphore-token, secret: CLAUSTER-CREDS-SEMAPHORE-TOKEN}
+      - {file: .semaphore-url, secret: CLAUSTER-CREDS-SEMAPHORE-URL}
+      - {file: .netbox-token, secret: CLAUSTER-CREDS-NETBOX-TOKEN}
+      - {file: .netbox-url, secret: CLAUSTER-CREDS-NETBOX-URL}
+      - {file: .n8n-token, secret: CLAUSTER-CREDS-N8N-TOKEN}
+      - {file: .n8n-url, secret: CLAUSTER-CREDS-N8N-URL}
+      - {file: .linkwarden-token, secret: CLAUSTER-CREDS-LINKWARDEN-TOKEN}
+      - {file: .linkwarden-url, secret: CLAUSTER-CREDS-LINKWARDEN-URL}
+      - {file: .kea-api, secret: CLAUSTER-CREDS-KEA-API}
+      - {file: .kea-url, secret: CLAUSTER-CREDS-KEA-URL}
+      - {file: .proxmox-token, secret: CLAUSTER-CREDS-PROXMOX-TOKEN}
+      - {file: .proxmox-url, secret: CLAUSTER-CREDS-PROXMOX-URL}
+    kv_url: "{{ lookup('ansible.builtin.env', 'AZURE_KEYVAULT_URL') | regex_replace('/$', '') }}"
+    kv_tenant: "{{ lookup('ansible.builtin.env', 'AZURE_TENANT_ID') }}"
+    kv_client_id: "{{ lookup('ansible.builtin.env', 'AZURE_CLIENT_ID') }}"
+    kv_client_secret: "{{ lookup('ansible.builtin.env', 'AZURE_CLIENT_SECRET') }}"
+  tasks:
+    - name: The "Key Vault Sync" credentials are set
+      ansible.builtin.assert:
+        that:
+          - kv_url | length > 0
+          - kv_tenant | length > 0
+          - kv_client_id | length > 0
+          - kv_client_secret | length > 0
+        fail_msg: >-
+          AZURE_KEYVAULT_URL, AZURE_TENANT_ID, AZURE_CLIENT_ID or AZURE_CLIENT_SECRET is
+          unset: attach the "Key Vault Sync" variable group (environment variables, secret)
+          to this template, as "Sync: Key Vault -> Semaphore (script)" has it (this playbook's
+          header). Nothing was read.
+        quiet: true
+      no_log: true
+
+    - name: Sign in to Key Vault (the client-credentials grant)
+      ansible.builtin.uri:
+        url: "https://login.microsoftonline.com/{{ kv_tenant }}/oauth2/v2.0/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          grant_type: client_credentials
+          client_id: "{{ kv_client_id }}"
+          client_secret: "{{ kv_client_secret }}"
+          scope: https://vault.azure.net/.default
+      register: az_token
+      failed_when: false
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Azure returned a token
+      ansible.builtin.assert:
+        that: (az_token.status | default(-1)) == 200 and az_token.json.access_token is defined
+        fail_msg: >-
+          Azure refused the sign-in (HTTP {{ az_token.status | default('no answer') }}); the
+          "Key Vault Sync" service principal's secret may be expired. Nothing was read.
+        quiet: true
+
+    - name: Keep the token
+      ansible.builtin.set_fact:
+        kv_token: "{{ az_token.json.access_token }}"
+      no_log: true
+
+    - name: Read each credential from Key Vault
+      ansible.builtin.uri:
+        url: "{{ kv_url }}/secrets/{{ item.secret }}?api-version=7.4"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ kv_token }}"
+        status_code: [200, 404]
+      loop: "{{ clauster_creds_files }}"
+      loop_control:
+        label: "{{ item.secret }}"
+      register: kv_reads
+      failed_when: false
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    # A read that failed is not an empty value: every secret must come back 200
+    # with a value, or nothing is written. Only names and status codes are named.
+    - name: Key Vault returned every credential
+      ansible.builtin.assert:
+        that:
+          - unread | length == 0
+          - novalue | length == 0
+        fail_msg: >-
+          {{ ('Key Vault didn''t return (create them -- QUEUE.md has the az commands): '
+              ~ unread | join(', ') ~ '. ') if unread else '' }}{{
+          ('Returned without a value: ' ~ novalue | join(', ') ~ '. ') if novalue else '' }}Nothing was written.
+        quiet: true
+      vars:
+        unread: >-
+          {{ kv_reads.results | rejectattr('status', 'equalto', 200)
+             | map(attribute='item.secret') | list }}
+        novalue: >-
+          {{ kv_reads.results | selectattr('status', 'equalto', 200)
+             | rejectattr('json.value', 'defined') | map(attribute='item.secret') | list }}
+
+    - name: Settle the values by file
+      ansible.builtin.set_fact:
+        clauster_creds: "{{ dict(kv_reads.results | map(attribute='item.file')
+                                 | zip(kv_reads.results | map(attribute='json.value'))) }}"
+      no_log: true
+
+- name: Write them into the VM's checkout
+  hosts: targets
+  gather_facts: false
+  vars:
+    clauster_creds_files: *creds_files
+    creds_root: "{{ clauster_creds_root | default('/opt/clauster/projects/k8s-homelab') }}"
+    creds_dir: "{{ creds_root }}/.creds"
+    creds: "{{ hostvars['semaphore'].clauster_creds }}"
+  tasks:
+    - name: The project checkout is on the VM
+      ansible.builtin.stat:
+        path: "{{ creds_root }}"
+      register: proj
+      check_mode: false
+
+    - name: It is a directory (clone k8s-homelab there first)
+      ansible.builtin.assert:
+        that: proj.stat.exists and proj.stat.isdir
+        fail_msg: >-
+          {{ creds_root }} isn't a directory on {{ inventory_hostname }}: a Clauster bridge
+          should clone k8s-homelab there (or set clauster_creds_root) before creds are synced.
+          Nothing was written.
+        quiet: true
+
+    - name: The .creds folder, owned as the checkout is
+      ansible.builtin.file:
+        path: "{{ creds_dir }}"
+        state: directory
+        mode: "0700"
+        owner: "{{ proj.stat.uid }}"
+        group: "{{ proj.stat.gid }}"
+
+    - name: Each credential file (0600, owned as the checkout)
+      ansible.builtin.copy:
+        dest: "{{ creds_dir }}/{{ item.file }}"
+        content: "{{ creds[item.file] }}"
+        mode: "0600"
+        owner: "{{ proj.stat.uid }}"
+        group: "{{ proj.stat.gid }}"
+      loop: "{{ clauster_creds_files }}"
+      loop_control:
+        label: "{{ item.file }}"
+      no_log: true
+
+    - name: Read each file back (applied means verified)
+      ansible.builtin.stat:
+        path: "{{ creds_dir }}/{{ item.file }}"
+      loop: "{{ clauster_creds_files }}"
+      loop_control:
+        label: "{{ item.file }}"
+      register: creds_stat
+      check_mode: false
+
+    - name: Every file is present at mode 0600
+      ansible.builtin.assert:
+        that:
+          - missing | length == 0
+          - wrongmode | length == 0
+        fail_msg: >-
+          {{ ('Missing after writing: ' ~ missing | join(', ') ~ '. ') if missing else '' }}{{
+          ('Not 0600: ' ~ wrongmode | join(', ') ~ '. ') if wrongmode else '' }}
+        quiet: true
+      vars:
+        missing: >-
+          {{ creds_stat.results | rejectattr('stat.exists') | map(attribute='item.file') | list }}
+        wrongmode: >-
+          {{ creds_stat.results | selectattr('stat.exists')
+             | selectattr('stat.mode', 'ne', '0600') | map(attribute='item.file') | list }}
+      when: not ansible_check_mode
+
+    - name: Report (names only, never a value)
+      ansible.builtin.debug:
+        msg: >-
+          {{ creds_dir }} on {{ inventory_hostname }} (owned {{ proj.stat.uid }}:{{ proj.stat.gid }}):
+          {{ present | length }} of {{ clauster_creds_files | length }} credential file(s) present at 0600.
+          {{ 'Check mode: nothing was written.' if ansible_check_mode else '' }}
+      vars:
+        present: >-
+          {{ creds_stat.results | selectattr('stat.exists')
+             | selectattr('stat.mode', 'equalto', '0600') | map(attribute='item.file') | list }}

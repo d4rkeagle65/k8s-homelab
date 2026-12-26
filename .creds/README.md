@@ -51,6 +51,23 @@ Token files are secrets (not shown here). `*-url` files hold the real endpoint. 
 - `-k` / skip-TLS-verify is blocked by the auto-mode classifier; prefer a hostname whose cert
   validates.
 
+### Backed by Key Vault (rotate / restore)
+
+On the Clauster VM these files are seeded from Azure Key Vault, so a credential can be rotated
+without editing files on the VM by hand. Each file has one secret named after it, uppercased
+with `.`/`-` as `-` and the prefix `CLAUSTER-CREDS-` (`.git-credentials` ->
+`CLAUSTER-CREDS-GIT-CREDENTIALS`, `.ha-iot-areas.json` -> `CLAUSTER-CREDS-HA-IOT-AREAS-JSON`),
+holding the value verbatim (raw, not base64).
+
+- **Populate / restore:** run the Semaphore template for
+  `ansible/dockervm-setting-clauster-creds.yml` against the VM. It reads every
+  `CLAUSTER-CREDS-*` secret and writes the files into this folder at `0600`, owned as the
+  checkout is. A dry run reports which would change and writes nothing.
+- **Rotate one:** change its Key Vault secret, then re-run the template (the whole set is
+  rewritten; unchanged files stay as they are).
+- **Set the secrets up the first time, and add the Semaphore template:** QUEUE.md, "Clauster
+  creds -> Key Vault". These files are the source of truth until the secrets exist.
+
 ### Verify credential access (read-only)
 
 Endpoints are read from the `*-url` files, so these need no literal hostnames:
