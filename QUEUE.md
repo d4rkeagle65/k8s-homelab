@@ -131,16 +131,6 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   read-only indefinitely is the real gap); `26.10.2` is available (rate-limited on the Renovate
   Dependency Dashboard #3) but its replication fixes are mostly MaxScale-specific and don't
   clearly cover this, so take it as hygiene, not the fix.
-- **Traefik dashboard - optional: gate with Authentik SSO instead of by network** (dashboard
-  live since #676: read-only, `ingressRoute.dashboard` in
-  `kubernetes/prod/system/traefik/traefik/app/helmrelease.yaml`, LAN/pods/tailnet-only via the
-  `private-networks` Middleware, never the internet. The `traefik${SUBDOMAIN_SUFFIX}` A record
-  was hand-made in NetBox DNS's `_default_` view - description NOT `external-dns`, so the
-  upsert-only webhook leaves it; verified resolving + HTTPS 200 from a private client, the cert
-  Ready). To swap the network gate for SSO: add the `authentik` Middleware to
-  `ingressRoute.dashboard` and create an Authentik proxy provider for the host (a blueprint),
-  built and checked live. Only do this if per-user SSO on it is wanted; the network gate already
-  keeps it off the internet.
 - **Nextcloud first login and OIDC verification** (`kubernetes/prod/apps/nextcloud/`, PR #634):
   `nextcloud:35.0.3-apache` + CloudNativePG (`nextcloud-db`) + a dedicated Redis, LAN/VPN-only,
   local admin plus Authentik OIDC via `user_oidc` (blueprint `nextcloud.yaml` in
