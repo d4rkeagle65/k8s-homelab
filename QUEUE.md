@@ -20,6 +20,52 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
   the home folder, or `SEMAPHORE_URL` and `SEMAPHORE_TOKEN`. Until then the script refuses,
   naming what's missing. Its first real run checks what the tests only fake: that Semaphore
   stores `params.dry_run` and the survey values as sent.
+- **Clauster creds -> Key Vault** (2026-12-26, this PR): the second Docker VM's Clauster
+  bridges read their tokens and endpoints from the host's `.creds` folder, which is gitignored,
+  so a fresh checkout has none. `ansible/dockervm-setting-clauster-creds.yml` reads the
+  seventeen `CLAUSTER-CREDS-*` secrets from Key Vault and writes the files (`.creds/README.md`,
+  "Backed by Key Vault"). Owner, one-time, in order:
+  1. **Create the seventeen secrets** from the VM's current files. Run where you have `az`
+     (logged in, "Key Vault Secrets Officer" on the vault) and the files -- the VM's
+     `/opt/clauster/projects/k8s-homelab/.creds/` -- and set `VAULT` to the vault's name (the
+     one in the "Key Vault Sync" group's `AZURE_KEYVAULT_URL`, or `az keyvault list`):
+
+     ```bash
+     VAULT=<vault-name>                 # not the URL; stays out of git
+     cd /opt/clauster/projects/k8s-homelab   # the folder holding .creds
+     for pair in \
+       .git-credentials:CLAUSTER-CREDS-GIT-CREDENTIALS \
+       .kube-config:CLAUSTER-CREDS-KUBE-CONFIG \
+       .ha-token:CLAUSTER-CREDS-HA-TOKEN \
+       .ha-url:CLAUSTER-CREDS-HA-URL \
+       .ha-iot-areas.json:CLAUSTER-CREDS-HA-IOT-AREAS-JSON \
+       .semaphore-token:CLAUSTER-CREDS-SEMAPHORE-TOKEN \
+       .semaphore-url:CLAUSTER-CREDS-SEMAPHORE-URL \
+       .netbox-token:CLAUSTER-CREDS-NETBOX-TOKEN \
+       .netbox-url:CLAUSTER-CREDS-NETBOX-URL \
+       .n8n-token:CLAUSTER-CREDS-N8N-TOKEN \
+       .n8n-url:CLAUSTER-CREDS-N8N-URL \
+       .linkwarden-token:CLAUSTER-CREDS-LINKWARDEN-TOKEN \
+       .linkwarden-url:CLAUSTER-CREDS-LINKWARDEN-URL \
+       .kea-api:CLAUSTER-CREDS-KEA-API \
+       .kea-url:CLAUSTER-CREDS-KEA-URL \
+       .proxmox-token:CLAUSTER-CREDS-PROXMOX-TOKEN \
+       .proxmox-url:CLAUSTER-CREDS-PROXMOX-URL ; do
+       file=${pair%%:*}; name=${pair#*:}
+       az keyvault secret set --vault-name "$VAULT" --name "$name" \
+         --file ".creds/$file" --encoding utf-8 --only-show-errors --output none \
+         && echo "set $name" || echo "FAILED $name"
+     done
+     ```
+
+  2. **Add a Semaphore template** "Setting: Docker VM Clauster creds" for the playbook, on the
+     Docker VM inventory (the `docker_vm` group), and attach the **"Key Vault Sync"** variable
+     group (the same one "Sync: Key Vault -> Semaphore (script)" uses -- its
+     `semaphore-keyvault-reader` SP already has "Key Vault Secrets User"). Survey: `target_hosts`
+     (required; name the second Docker VM, exactly one host).
+  3. **Dry-run it** (reports which files would change, writes nothing), then a real run. Rotate a
+     credential later by changing its `CLAUSTER-CREDS-*` secret and re-running; schedule a
+     check-mode run to report drift if wanted.
 - **Key Vault's copy outside Azure** (`scripts/keyvault-secrets.ps1 -Export`): a first export
   opens with `-Read` (the owner, 2026-10-31). Left: once the secrets' reorganisation in another
   session settles, a fresh export, then `-Import` of it without `-Apply` against the same vault,
