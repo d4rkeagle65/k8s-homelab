@@ -2,8 +2,6 @@
 # deployed from git by Dockhand), from inside the network. Dockhand re-clones and
 # redeploys a stack only if files in its own folder changed, so one call per stack
 # per commit is all it takes; any body is accepted. The stack IDs are Dockhand's.
-# claude-code has none: it redeploys on its own weekly schedule, since a redeploy
-# restarts the session running in it.
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1beta3
 kind: Provider

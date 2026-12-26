@@ -516,7 +516,6 @@ before the switchover.
 | `substitutions-cache.yaml` | Every value capture replaced last run, read from the cluster. Written by capture; the pre-commit leak check reads it. Don't edit. |
 | `keyvault-pending.yaml` | Private values found that `cluster-secrets` doesn't hold yet, with their values, to add to Key Vault. Only there while some are pending. |
 | `azure-keyvault-sp-external-secrets.json` | The cluster's Key Vault service principal (read only): the `azure-keyvault-bootstrap` Secret in `flux-system` is built from it, by hand. |
-| `azure-keyvault-sp-claude-code.json` | The Docker VM's Claude Code service principal (read only), which Key Vault holds for its stack (`docker/claude-code/README.md`). |
 | `dockhand-secrets.json` | Dockhand's secret stack variables in plain text, from `dockhand-export-secrets.cjs`, only while they move into Key Vault. |
 | `variable-substitutions.yaml` | Legacy: where the values lived before Vaultwarden. Only read if `cluster-secrets` is missing from the cluster. |
 | `cluster/` | Full backup of built-in and operator-owned cluster objects, not committed. |

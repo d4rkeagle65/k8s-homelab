@@ -31,7 +31,7 @@
 services:
   clauster:
     # One container holds every bridge as a subprocess sharing this cap (no
-    # per-bridge isolation, unlike docker/claude-code's lanes); the VM has ~6.7 GB
+    # per-bridge isolation); the VM has ~6.7 GB
     # free. Watch `docker stats clauster` as bridges are added.
     mem_limit: 4g
     image: ghcr.io/d4rkeagle65/clauster:latest

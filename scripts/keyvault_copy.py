@@ -23,7 +23,7 @@ answer stops the writing; every name is still read back.
 
 --vault names the vault (its URL is https://<name>.vault.azure.net; the name isn't in this
 repo). It signs in as a service principal when AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and
-AZURE_TENANT_ID are all set (the Docker VM's Claude Code, docker/claude-code/), or with
+AZURE_TENANT_ID are all set (a service-principal sign-in), or with
 AZURE_CLIENT_SECRET_BY_PROXY=true in place of the secret where a proxy adds it (a cloud
 session, scripts/README.md), else as the Azure CLI's current account (az login). Writing
 needs "Key Vault Secrets Officer" on the vault, a dry run "Key Vault Secrets User". kubectl

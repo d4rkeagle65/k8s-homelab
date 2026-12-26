@@ -1,5 +1,6 @@
-# Cluster access for Claude Code on the Docker host (docker/claude-code/):
-# a ServiceAccount with cluster-admin, and a long-lived token for it.
+# Cluster access for the Clauster bridges: a ServiceAccount with cluster-admin and a
+# long-lived token for it (the kubeconfig the bridges use). The name is historical --
+# it began with the retired claude-code Docker stack and is kept so the token stays valid.
 # Removing this app revokes the access: Flux deletes all three.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization

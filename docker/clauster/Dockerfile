@@ -2,12 +2,11 @@
 # Clauster (self-hosted web UI for spawning/managing Claude Code remote-control
 # bridges) with the `claude` CLI baked in. Clauster doesn't vendor claude and its
 # own image is Alpine (musl), where Anthropic's signed Debian `claude` won't run,
-# so this is a Debian base with Claude Code from the signed apt repo (the same
-# method as docker/claude-code) plus `clauster` from PyPI. It also carries the same
-# repo tooling as docker/claude-code -- kubectl, flux, helm, OpenTofu, PowerShell,
-# the GitHub CLI, and the Python packages scripts/ and its tests need -- so the
-# bridges can do this repo's work. See docker/claude-code/Dockerfile for the
-# per-tool notes; the same Renovate annotations keep the versions in step.
+# so this is a Debian base with Claude Code from the signed apt repo plus `clauster`
+# from PyPI. It also carries this repo's tooling -- kubectl, flux, helm, OpenTofu,
+# PowerShell, the GitHub CLI, and the Python packages scripts/ and its tests need --
+# so the bridges can do this repo's work. Each tool is its own layer with its version
+# ARG and Renovate annotation, so a bump re-runs only that layer.
 #
 # Built and pushed to ghcr.io/d4rkeagle65/clauster by
 # .github/workflows/clauster-image.yml; the docker/clauster stack (on the second
@@ -23,7 +22,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Base tools + Claude Code and the GitHub CLI from their signed apt repos (the
 # Claude Code key is checked against Anthropic's published fingerprint before apt
-# trusts it), + Python for Clauster. The extra CLI tools match docker/claude-code.
+# trusts it), + Python for Clauster.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates curl gnupg git tmux jq less nano openssh-client \
@@ -112,7 +111,7 @@ RUN --mount=type=cache,target=/dl,sharing=locked \
 
 # Clauster from PyPI (the PyPI `clauster` package is github.com/schubydoo/clauster)
 # into a venv -- the [pty] extra enables the live terminal view -- plus the Python
-# packages scripts/ and its tests use (the same as docker/claude-code: ruamel.yaml,
+# packages scripts/ and its tests use (ruamel.yaml,
 # pytest, and ansible-core). pip's download cache is a BuildKit cache mount, reused
 # across rebuilds.
 RUN --mount=type=cache,target=/root/.cache/pip \

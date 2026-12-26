@@ -1,6 +1,6 @@
 terraform {
-  # The OpenTofu in Semaphore's image (docker/semaphore), and in claude-code's
-  # for fmt and validate.
+  # The OpenTofu in Semaphore's image (docker/semaphore), and in the clauster image
+  # (docker/clauster) for fmt and validate.
   required_version = "1.11.0"
   required_providers {
     tailscale = {
