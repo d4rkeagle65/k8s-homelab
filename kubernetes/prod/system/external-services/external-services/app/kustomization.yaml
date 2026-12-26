@@ -19,6 +19,7 @@ resources:
 - pihole.yaml
 - pihole2.yaml
 - proxmox.yaml
+- scanopy.yaml
 - semaphore.yaml
 - stork.yaml
 - vaultwarden.yaml

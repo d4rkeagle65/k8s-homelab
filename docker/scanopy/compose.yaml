@@ -1,0 +1,88 @@
+# Scanopy (scanopy.net) Community Edition on the second Docker VM, deployed by Dockhand as a
+# Git stack. It maps the network: the daemon discovers hosts, links and VLANs by ARP, LLDP/CDP,
+# switch forwarding tables and SNMP; the server stores them in Postgres and serves the topology
+# UI. Reached at https://scanopy.${BASE_DOMAIN} through Traefik on the private networks only
+# (kubernetes/prod/system/external-services/.../scanopy.yaml). Scanopy's own login is the auth
+# (register the first user, then set SCANOPY_DISABLE_REGISTRATION=true; OIDC against Authentik is
+# a later option -- README.md).
+#
+# The daemon runs network_mode: host + privileged: true because Layer-2 discovery (ARP, MAC
+# addresses, switch ports) needs raw access to the host's real interfaces. It therefore maps at
+# Layer 2 ONLY the subnets this VM has a NIC on, and reaches the rest at Layer 3 (ping/probe)
+# with MACs pulled from a router over SNMP. For full L2 on another VLAN, run another daemon on a
+# host there (README.md). Scan targets and SNMP credentials are set in the UI after first
+# deploy, not here.
+#
+# Variables (set in the stack's environment in Dockhand), from Key Vault (refs in .env):
+#   BASE_DOMAIN                  the domain; scanopy.<domain> is built from it
+#   DOCKER_VM_2_MGMT_ADDRESS     the VM's management address Traefik reaches the UI on
+#   SCANOPY_POSTGRES_PASSWORD    the Postgres password
+name: scanopy
+services:
+  scanopy-postgres:
+    image: postgres:17-alpine
+    container_name: scanopy-postgres
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: scanopy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SCANOPY_POSTGRES_PASSWORD}
+    volumes:
+    - /opt/scanopy/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d scanopy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [scanopy]
+
+  scanopy-server:
+    image: ghcr.io/scanopy/scanopy/server:v0.20.8
+    container_name: scanopy-server
+    restart: unless-stopped
+    mem_limit: 1g
+    depends_on:
+      scanopy-postgres:
+        condition: service_healthy
+      scanopy-daemon:
+        condition: service_started
+    environment:
+      SCANOPY_DATABASE_URL: postgresql://postgres:${SCANOPY_POSTGRES_PASSWORD}@scanopy-postgres:5432/scanopy
+      SCANOPY_PUBLIC_URL: https://scanopy.${BASE_DOMAIN}
+      SCANOPY_INTEGRATED_DAEMON_URL: http://host.docker.internal:60073
+      SCANOPY_WEB_EXTERNAL_PATH: /app/static
+      # Served only over HTTPS through Traefik, so cookies are secure.
+      SCANOPY_USE_SECURE_SESSION_COOKIES: "true"
+    extra_hosts:
+    - host.docker.internal:host-gateway
+    # Published on the VM's management address (Traefik reaches it there, as for clauster) and on
+    # loopback (so the host-network daemon reaches the server at 127.0.0.1).
+    ports:
+    - ${DOCKER_VM_2_MGMT_ADDRESS}:60072:60072
+    - 127.0.0.1:60072:60072
+    volumes:
+    - /opt/scanopy/data:/data
+    networks: [scanopy]
+
+  scanopy-daemon:
+    image: ghcr.io/scanopy/scanopy/daemon:v0.20.8
+    container_name: scanopy-daemon
+    restart: unless-stopped
+    mem_limit: 768m
+    # L2 discovery needs the host's real interfaces and raw sockets; this is the documented
+    # upstream requirement for the scanning daemon.
+    network_mode: host
+    privileged: true
+    environment:
+      SCANOPY_LOG_LEVEL: info
+      SCANOPY_SERVER_URL: http://127.0.0.1:60072
+    volumes:
+    # The daemon's identity/config; keep it across container recreation.
+    - /opt/scanopy/daemon:/root/.config/scanopy/daemon
+    # Upstream also mounts /var/run/docker.sock for an optional Docker integration; left out on
+    # purpose -- a privileged container with the Docker socket is effectively host root.
+
+networks:
+  scanopy:
+    name: scanopy
