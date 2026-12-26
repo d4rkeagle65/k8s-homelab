@@ -6,8 +6,7 @@ processes, driven from a browser; the bridges appear at claude.ai/code and in th
 Claude app. It runs on the **second Docker VM**, deployed by Dockhand through that
 VM's Hawser agent.
 
-This is a different model from `docker/claude-code`'s lanes: there, one container
-per instance with its own memory limit; here, one container with every bridge as a
+Clauster uses a single-container model: one container with every bridge as a
 subprocess sharing the container's `mem_limit` (no per-bridge isolation). Watch
 `docker stats clauster`.
 
@@ -15,7 +14,7 @@ subprocess sharing the container's `mem_limit` (no per-bridge isolation). Watch
 
 Clauster doesn't ship the `claude` CLI, and its own image is Alpine (musl), where
 Anthropic's signed Debian `claude` won't run. So `Dockerfile` builds a Debian image
-with Claude Code from the signed apt repo (as `docker/claude-code` does) plus
+with Claude Code from the signed apt repo plus
 `clauster` from PyPI. Hawser receives only the compose file (no build context), so
 it can't build on the VM; instead GitHub Actions
 (`.github/workflows/clauster-image.yml`) builds and pushes it to

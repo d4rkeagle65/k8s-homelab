@@ -14,10 +14,9 @@ Outstanding work on the cluster and on this repo, roughly in the order worth doi
 ## Waiting on the owner
 
 - **Semaphore's address for the sessions** (2026-11-07): `scripts/semaphore_run.py` (the
-  `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`. On the Docker host's
-  Claude, save the address in the credentials shell, restart the lanes and run its test
-  (`docker/claude-code/README.md`, "Semaphore API token"); on the PC, the same two files in
-  the home folder, or `SEMAPHORE_URL` and `SEMAPHORE_TOKEN`. Until then the script refuses,
+  `semaphore` skill) reads `~/.semaphore-url` beside `~/.semaphore-token`, or `SEMAPHORE_URL`
+  and `SEMAPHORE_TOKEN`. Clauster has them in `.creds/` (`.semaphore-url`, `.semaphore-token`);
+  on the PC, the same two files in the home folder. Until then the script refuses,
   naming what's missing. Its first real run checks what the tests only fake: that Semaphore
   stores `params.dry_run` and the survey values as sent.
 - **Key Vault's copy outside Azure** (`scripts/keyvault-secrets.ps1 -Export`): a first export
@@ -154,43 +153,6 @@ Semaphore, with the first VM's reboot on 2026-10-22).
 - **Expose Nextcloud through the Cloudflare tunnel?** (follow-up): decide whether off-LAN
   desktop/mobile sync is wanted; if so add a `cloudflare-tunnel` Ingress straight to the
   `nextcloud` Service (the `Nextcloud Users/Admins` binding + Nextcloud auth are then the gate).
-
-- **The Claude Code stack moves to one container per lane** (this PR, `docker/claude-code/`):
-  each lane is its own service with its own `mem_limit` and clone, so a lane that spikes is
-  killed alone instead of OOM-ing the others (the VM has no swap). Runs `main` and `netbox` at
-  `mem_limit: 2g` each; the three spare lanes (`lane3`–`lane5`) are parked (commented out in
-  `compose.yaml`) because the VM OOM-killed lanes when all five ran at once beside NetBox, Kea
-  and its other stacks - re-add one only with host headroom (the RAM items below). A lane is renamed in the list once at claude.ai (no `compose.yaml` edit); its first
-  name comes from the lane id, or an optional second word in `command`. The lanes share the home
-  `/opt/claude-code/home` (login, settings, `~/.claude.json`, each lane's conversations) and
-  read their infra credentials from `/opt/claude-code/creds`, mounted read-only, so no lane can
-  change them; they're managed on the host (README.md, Credentials). Remote Control is re-established
-  on every start by `remoteControlAtStartup` in the shared settings
-  (`ensure_remote_control_at_startup`), so a lane returns online after a redeploy, which
-  recreates the container and drops the session recorded in the conversation; `--remote-control`
-  still names a brand-new lane on its first start, and `--continue` resumes without
-  re-registering a live id (the HTTP 403, verified live on 2.1.311 for an in-container restart).
-  Verified after a redeploy (#621 merged 2026-11-23): both lanes return ONLINE, so the
-  headless-after-redeploy gap is closed. But `remoteControlAtStartup` registers a fresh session
-  with an auto-generated (hostname-based) name, not the lane's display name, so the lanes now
-  show under auto names, not `Main`/`Netbox`. A per-lane session-name prefix
-  (`CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX`, set in `bin/claude-code-start`) now makes a
-  re-registered session carry the lane's name (#622). As of 2026-11-23 both lanes show ONLINE
-  with their correct names (`Main`, `Netbox`), but on the same session ids as the earlier
-  auto-named ones - a rename/reconnect, not yet a fresh-registration test of the prefix. Left to
-  verify on the next redeploy that recreates the sessions: each lane comes up carrying its lane
-  name (exact, or the prefix plus an auto suffix); rename each once at claude.ai to lock an exact
-  name (the "rename once" path below). Also watch whether an in-container restart (a lane-process crash) spawns another
-  auto-named session instead of reconnecting; if so, the durable name needs the marker route (an
-  exact `--remote-control` name on a recreated container, at the cost of resuming the
-  conversation). Left, the owner's, in README.md's "Migrating
-  from one container": create `/opt/claude-code/creds`, move the credential files into it,
-  redeploy (each lane re-clones to `~/<lane>`, so the old clone's conversations don't carry
-  over), then attach to each lane, confirm it shows online at claude.ai/code, and rename it once
-  from claude.ai to lock its display name (a web-set name syncs to the CLI and survives
-  auto-titling). A credential change is now a host-side edit in the credentials shell, not a
-  `docker exec` into a lane. Supersedes PR #615 (`--fork-session`), to be closed unmerged:
-  forking starts a new session id each restart, fragmenting the lane's history.
 
 - **The core switch (TP-Link TL-SG3428 v2.0) is a single point of failure; owner follow-ups
   from the 2026-11-11 outage** (~20:00 EDT): core-switch port `gi 1/0/21` (the firewall's
@@ -506,11 +468,6 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   replicas about 7 each; the first Docker VM 21; and the hosts' own share. Remeasure a week
   after the archive change.
   Alerts on wear and spare capacity are phase 5 of `old-queues/QUEUE-monitoring.md`.
-- **Claude Code's Key Vault sign-in, checked from inside its container** (from
-  `old-queues/QUEUE-azure-keyvault.md`): deployed 2026-10-21 (#206), Dockhand resolving 3/3
-  references, but Entra has no sign-in by `k8s-homelab-claude-code` since. Left:
-  `docker/claude-code/README.md`'s dry run from inside the container, `already the same` for
-  each name.
 - **Kea: the Stork agent on the standby** (from `old-queues/QUEUE-kea-ha.md`):
   `docker/kea-standby/` runs Kea alone; the agent's image (`homelab/kea-tools`, built on the
   host by the primary's stack) has to be built on the second Docker VM first. Until then Stork
@@ -707,11 +664,11 @@ Semaphore, with the first VM's reboot on 2026-10-22).
     with known gaps, so a Dockhand update can break it). Dockhand can't set
     itself up: Ansible installs it on the VM, then Terraform configures it.
 - **The PC's Claude sessions get API tokens of their own** (found 2026-10-20): local
-  sessions on separate forks may be given copies of the claude-code container's
-  `~/.semaphore-token` and `~/.netbox-token` (`/opt/claude-code/home/` on the Docker host),
-  so one token serves two machines, and revoking it cuts off both. Make a Semaphore user and
-  a NetBox token for the PC sessions instead, each revocable on its own, as the cluster
-  access already is (`claude-code` ServiceAccount vs the PC's admin kubeconfig).
+  sessions on separate forks may be given copies of a shared `~/.semaphore-token` and
+  `~/.netbox-token`, so one token serves two machines, and revoking it cuts off both. Make a
+  Semaphore user and a NetBox token for the PC sessions instead, each revocable on its own, as
+  the cluster access already is (the `cluster-access/claude-code` ServiceAccount vs the PC's
+  admin kubeconfig).
 - **Stork's agent exports only some subnets' lease figures after a restart** (found 2026-10-22):
   since the kea stack's redeploy recreated `stork-agent` (2.5.1) that afternoon,
   `kea_dhcp4_addresses_assigned_total` exists for subnets 227 and 237 only, not 107 (38 leases)
@@ -750,7 +707,7 @@ Semaphore, with the first VM's reboot on 2026-10-22).
   (1.30.1, 1.34-1.36) support it; Talos 1.14 and Calico 3.33 already do, and no removed API is
   in use. Then `kubernetes_version` in `tofu/proxmox/talos-config.tf` in a commit,
   `ansible/kubernetes-update.yml` (its dry run first), the OpenTofu job, and afterwards the
-  claude-code image's `KUBECTL_VERSION`.
+  clauster image's `KUBECTL_VERSION`.
 - **PyYAML's pin in the sync jobs, once it has Python 3.15 wheels** (PR #653 open: PyYAML 6.0.4
   ships cp315 wheels incl. `musllinux_1_2_x86_64`, confirmed 2026-12-10): Python 3.15.1 is in
   (#14 and #300, merged 2026-10-23 before PyYAML had them; read back 2026-10-25: the Grimmory,

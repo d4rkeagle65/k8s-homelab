@@ -10,8 +10,7 @@ on the host, so Dockhand never manages itself.
 
 When `main` moves, Flux calls each stack's webhook in Dockhand
 (`kubernetes/prod/system/external-services/dockhand-webhooks/`), and Dockhand redeploys the
-stacks whose folder changed. `claude-code` has none: it redeploys on a weekly schedule, since
-a redeploy restarts the session running in it. A new stack gets its webhook turned on in
+stacks whose folder changed. A new stack gets its webhook turned on in
 Dockhand (its secret is the `cluster-secrets` variable `DOCKHAND_WEBHOOK_SECRET`) and a Provider and Alert in that folder. A service
 built here (`build:`) carries `pull_policy: build` and a `local` tag, or a redeploy tries to pull it.
 A stack whose compose file uses variables has a `.env` naming each one for Dockhand's
@@ -31,7 +30,7 @@ cAdvisor's data: the VM has no swap, and one runaway container could take the ot
   `k8sData` or the TerraMaster. Renovate moves versions, so Dockhand's auto-update stays off:
   it would recreate a container whose tag gained a digest, leaving its init containers `Created`.
 - **On the Docker host, reach a published port through `127.0.0.1`, never the host's
-  management address.** From the host itself, and from its host-network containers
-  (`claude-code`), a connection to that address leaves from it, and the management routing
+  management address.** From the host itself, and from any host-network container, a
+  connection to that address leaves from it, and the management routing
   rules (table 250) send it out to the network instead of to the container. Publish the port
   on loopback too, as `kea/compose.yaml` does for Kea's API.

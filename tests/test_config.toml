@@ -19,7 +19,7 @@ WindowsOnlyScripts = []
 # Pythons the scripts must run under, as "3.N" strings - unquoted, 3.10 is the number 3.1. Each
 # one listed is compiled against and has its standard-library imports checked, in a child of
 # that Python; one not installed here is a SKIP. Empty means the Python that runs the suites.
-# 3.12 on the PC, 3.13 in the claude-code container (docker/claude-code).
+# 3.12 on the PC; 3.13 kept as a target floor.
 TargetPythons = ["3.12", "3.13"]
 # Seconds a suite may run before the runner stops it, with every process it started, and calls
 # it red. A suite waiting on input would otherwise hang the run and the commit hook.
